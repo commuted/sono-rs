@@ -93,13 +93,13 @@ sonor is a Rust port of sono with PyO3 Python bindings. Most core synthesis feat
 ## ❌ Missing Features in sonor
 
 ### Psychoacoustic Analysis (MPEG-2 Model 2)
-The entire psychoacoustic analysis system from sono is missing in sonor:
+Partial implementation of psychoacoustic analysis system:
 
-- ❌ `_absolute_threshold_of_hearing()` - Terhardt formula
-- ❌ `_freq_to_bark()` - Frequency to Bark scale conversion
-- ❌ `_bark_to_freq()` - Bark to frequency conversion
-- ❌ `_get_critical_band()` - Critical band index lookup
-- ❌ `_spreading_function_db()` - Masking spread with level dependency
+- ✅ `absolute_threshold_of_hearing()` - Terhardt formula (implemented)
+- ✅ `freq_to_bark()` - Frequency to Bark scale conversion (Zwicker's formula)
+- ✅ `bark_to_freq()` - Bark to frequency conversion (binary search)
+- ✅ `get_critical_band()` - Critical band index lookup (ISO/IEC 11172-3)
+- ✅ `spreading_function_db()` - Masking spread with level dependency
 - ❌ `_estimate_tonality()` - Tone vs noise classification
 - ❌ `_calculate_masking_threshold()` - Global masking threshold
 - ❌ `_calculate_smr()` - Signal-to-Mask Ratio calculation
@@ -113,10 +113,12 @@ The entire psychoacoustic analysis system from sono is missing in sonor:
 - ❌ `array_to_chord()` - NumPy array to Chord conversion
 
 ### Optimization-Based Phase Alignment
-- ❌ `Util::min_derivative()` - Derivative minimization using optimization
+- ✅ `Util::min_derivative()` - Derivative minimization using custom gradient descent
   - Python: Uses scipy.optimize.minimize with L-BFGS-B
-  - Rust: Stubbed with comment "would require scipy-like optimization"
-  - Would need Rust optimization library (e.g., argmin, optimization)
+  - Rust: Custom gradient descent implementation (no external dependencies)
+  - Analytical gradient computation for efficiency
+  - Adaptive learning rate with convergence detection
+  - Optimizes over 50ms time window at 2kHz sampling
 
 ## 📊 Feature Coverage
 
@@ -129,14 +131,14 @@ The entire psychoacoustic analysis system from sono is missing in sonor:
 | I/O Elements | 2 | 2 | 100%* |
 | Music | 2 | 2 | 100% |
 | Sequencing | 3 | 3 | 100%** |
-| Phase Alignment | 2 | 2 | 100%*** |
-| Psychoacoustic | 8 | 0 | 0% |
+| Phase Alignment | 2 | 2 | 100% |
+| Psychoacoustic | 8 | 5 | 63% |
 | WAV Analysis | 6 | 0 | 0% |
-| **Overall** | **37** | **28** | **76%** |
+| **Overall** | **37** | **33** | **89%** |
 
 *DeviceInputElement is a placeholder in both implementations
 **Sequencing fully implemented with 63 tests passing (Event, Channel, Sequencer)
-***fix_pop() implemented; min_derivative() requires optimization library
+***Both fix_pop() and min_derivative() fully implemented
 
 ## 🎯 Implementation Priority
 
@@ -156,16 +158,18 @@ If implementing missing features in sonor:
    - Requires: WAV reading (hound crate already used)
    - Complexity: Medium
 
-3. **Basic Psychoacoustic Model** - Essential for perceptual analysis
+3. ✅ **Basic Psychoacoustic Model** - **PARTIALLY COMPLETED**
+   - ✅ 5 of 8 functions implemented (absolute_threshold, freq_to_bark, bark_to_freq, get_critical_band, spreading_function)
+   - ❌ 3 remaining: estimate_tonality, calculate_masking_threshold, calculate_smr
    - Requires: Math functions (already available in std)
    - Complexity: Medium-High
-   - Lines of code: ~400-500
+   - Lines of code: ~200-300 remaining
 
 ### Medium Priority
-3. **Optimization-Based Phase Alignment** - Better than fix_pop()
-   - Requires: Optimization library (argmin, optimization)
-   - Complexity: Medium
-   - Alternative: Could use simpler heuristics
+3. ✅ **Optimization-Based Phase Alignment** - **COMPLETED**
+   - ✅ Custom gradient descent implementation (no external dependencies)
+   - ✅ Analytical gradient computation
+   - ✅ Adaptive learning rate with convergence detection
 
 ### Low Priority
 4. **Device Input** - Real-time audio capture
@@ -223,4 +227,4 @@ If implementing missing features in sonor:
    - Requires: cpal integration first
    - 4 examples to port
 
-**Current Status**: sonor is at **76% feature parity** with sono. The core synthesis engine and sequencing system are complete. Missing features are primarily analysis tools (psychoacoustics, WAV-to-chord) and real-time I/O.
+**Current Status**: sonor is at **89% feature parity** with sono (33/37 features). The core synthesis engine, sequencing system, and phase alignment are complete. Psychoacoustic analysis is 63% complete (5/8 functions). Missing features are primarily WAV analysis tools (WAV-to-chord conversion) and real-time I/O.
