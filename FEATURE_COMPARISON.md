@@ -93,16 +93,16 @@ sonor is a Rust port of sono with PyO3 Python bindings. Most core synthesis feat
 ## ❌ Missing Features in sonor
 
 ### Psychoacoustic Analysis (MPEG-2 Model 2)
-Partial implementation of psychoacoustic analysis system:
+Complete implementation of psychoacoustic analysis system:
 
-- ✅ `absolute_threshold_of_hearing()` - Terhardt formula (implemented)
+- ✅ `absolute_threshold_of_hearing()` - Terhardt formula
 - ✅ `freq_to_bark()` - Frequency to Bark scale conversion (Zwicker's formula)
 - ✅ `bark_to_freq()` - Bark to frequency conversion (binary search)
 - ✅ `get_critical_band()` - Critical band index lookup (ISO/IEC 11172-3)
 - ✅ `spreading_function_db()` - Masking spread with level dependency
-- ❌ `_estimate_tonality()` - Tone vs noise classification
-- ❌ `_calculate_masking_threshold()` - Global masking threshold
-- ❌ `_calculate_smr()` - Signal-to-Mask Ratio calculation
+- ✅ `estimate_tonality()` - Tone vs noise classification (spectral flatness)
+- ✅ `calculate_masking_threshold()` - Global masking threshold (MPEG-2 Model 2)
+- ✅ `calculate_smr()` - Signal-to-Mask Ratio calculation
 
 ### WAV File Analysis
 - ❌ `_read_wav_file()` - WAV file reading with format handling
@@ -132,9 +132,9 @@ Partial implementation of psychoacoustic analysis system:
 | Music | 2 | 2 | 100% |
 | Sequencing | 3 | 3 | 100%** |
 | Phase Alignment | 2 | 2 | 100% |
-| Psychoacoustic | 8 | 5 | 63% |
+| Psychoacoustic | 8 | 8 | 100% |
 | WAV Analysis | 6 | 0 | 0% |
-| **Overall** | **37** | **33** | **89%** |
+| **Overall** | **37** | **36** | **97%** |
 
 *DeviceInputElement is a placeholder in both implementations
 **Sequencing fully implemented with 63 tests passing (Event, Channel, Sequencer)
@@ -158,12 +158,10 @@ If implementing missing features in sonor:
    - Requires: WAV reading (hound crate already used)
    - Complexity: Medium
 
-3. ✅ **Basic Psychoacoustic Model** - **PARTIALLY COMPLETED**
-   - ✅ 5 of 8 functions implemented (absolute_threshold, freq_to_bark, bark_to_freq, get_critical_band, spreading_function)
-   - ❌ 3 remaining: estimate_tonality, calculate_masking_threshold, calculate_smr
-   - Requires: Math functions (already available in std)
-   - Complexity: Medium-High
-   - Lines of code: ~200-300 remaining
+3. ✅ **Basic Psychoacoustic Model** - **COMPLETED**
+   - ✅ All 8 functions implemented (absolute_threshold, freq_to_bark, bark_to_freq, get_critical_band, spreading_function, estimate_tonality, calculate_masking_threshold, calculate_smr)
+   - ✅ Full MPEG-2 Psychoacoustic Model 2 implementation
+   - ✅ 11 comprehensive tests passing
 
 ### Medium Priority
 3. ✅ **Optimization-Based Phase Alignment** - **COMPLETED**
@@ -227,4 +225,4 @@ If implementing missing features in sonor:
    - Requires: cpal integration first
    - 4 examples to port
 
-**Current Status**: sonor is at **89% feature parity** with sono (33/37 features). The core synthesis engine, sequencing system, and phase alignment are complete. Psychoacoustic analysis is 63% complete (5/8 functions). Missing features are primarily WAV analysis tools (WAV-to-chord conversion) and real-time I/O.
+**Current Status**: sonor is at **97% feature parity** with sono (36/37 features). The core synthesis engine, sequencing system, phase alignment, and psychoacoustic analysis are complete. Missing features are WAV analysis tools (WAV-to-chord conversion) and real-time I/O.
