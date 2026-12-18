@@ -37,3 +37,30 @@ htmlcov/
 
 # Maturin
 .maturin/
+
+# Documentation
+/docs/_build/
+/docs/.doctrees/
+
+# Benchmarks
+/benches/target/
+
+# Generated files
+*.wav
+*.mp3
+*.flac
+
+# Backup files
+*.bak
+*.orig
+
+# Profiling
+perf.data
+perf.data.old
+flamegraph.svg
+
+# Lock files (keep Cargo.lock for applications, ignore for libraries)
+# Cargo.lock is already ignored above
+package-lock.json
+yarn.lock
+poetry.lock

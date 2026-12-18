@@ -3,7 +3,6 @@
 //! This module defines the core traits that all audio elements must implement
 //! to participate in the signal graph architecture.
 
-use pyo3::prelude::*;
 use std::collections::HashMap;
 
 /// Core trait for all audio elements in the signal graph.
@@ -40,7 +39,7 @@ pub trait AudioElement: Send {
     fn get_scale(&self) -> f64;
     
     /// Get the type identifier of the element.
-    fn get_type(&self) -> &'static str;
+    fn get_type(&self) -> String;
     
     /// Get the unique identifier of the element.
     fn get_name(&self) -> String;
@@ -48,12 +47,12 @@ pub trait AudioElement: Send {
     /// Process control messages to set or get properties.
     ///
     /// Returns a HashMap containing command results.
-    fn msg(&mut self, msg: HashMap<String, HashMap<String, Vec<String>>>) -> HashMap<String, String>;
+    fn msg(&mut self, msg: HashMap<String, HashMap<String, Vec<f64>>>) -> HashMap<String, String>;
     
     /// Serialize the element's state for storage or factory use.
     ///
     /// Returns a HashMap containing all state needed to reconstruct the element.
-    fn dump(&self) -> HashMap<String, serde_json::Value>;
+    fn dump(&self) -> HashMap<String, String>;
 }
 
 /// Trait for elements that can modulate parameters.
@@ -102,12 +101,12 @@ mod tests {
         fn set_off(&mut self) {}
         fn set_scale(&mut self, scale: f64) { self.scale = scale; }
         fn get_scale(&self) -> f64 { self.scale }
-        fn get_type(&self) -> &'static str { "DummyElement" }
+        fn get_type(&self) -> String { "DummyElement".to_string() }
         fn get_name(&self) -> String { "dummy".to_string() }
-        fn msg(&mut self, _msg: HashMap<String, HashMap<String, Vec<String>>>) -> HashMap<String, String> {
+        fn msg(&mut self, _msg: HashMap<String, HashMap<String, Vec<f64>>>) -> HashMap<String, String> {
             HashMap::new()
         }
-        fn dump(&self) -> HashMap<String, serde_json::Value> {
+        fn dump(&self) -> HashMap<String, String> {
             HashMap::new()
         }
     }

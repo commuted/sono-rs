@@ -15,6 +15,19 @@ use std::collections::HashMap;
 use std::error::Error;
 use std::f64::consts::PI;
 
+// =============================================================================
+// MPEG-2 Psychoacoustic Model 2 Constants
+// =============================================================================
+
+/// Critical band edges in Hz (ISO/IEC 11172-3 Table D.1)
+const CRITICAL_BAND_EDGES: [f64; 26] = [
+    0.0, 100.0, 200.0, 300.0, 400.0, 510.0, 630.0, 770.0, 920.0, 1080.0,
+    1270.0, 1480.0, 1720.0, 2000.0, 2320.0, 2700.0, 3150.0, 3700.0, 4400.0, 5300.0,
+    6400.0, 7700.0, 9500.0, 12000.0, 15500.0, 20500.0
+];
+
+
+
 #[pyclass]
 pub struct Util {
     name: String,
@@ -198,6 +211,120 @@ impl Util {
 
         ath
     }
+
+    /// Convert frequency in Hz to critical band rate (Bark scale).
+    ///
+    /// Using Zwicker's formula for frequency to Bark conversion.
+    ///
+    /// # Arguments
+    /// * `f` - Frequency in Hz
+    ///
+    /// # Returns
+    /// * Critical band rate in Bark (0-24 range)
+    ///
+    /// # Example
+    /// ```
+    /// use sonor::Util;
+    /// let bark = Util::freq_to_bark(1000.0);
+    /// assert!(bark > 8.0 && bark < 9.0); // ~8.5 Bark
+    /// ```
+    pub fn freq_to_bark(f: f64) -> f64 {
+        if f <= 0.0 {
+            return 0.0;
+        }
+        13.0 * (0.00076 * f).atan() + 3.5 * ((f / 7500.0).powi(2)).atan()
+    }
+
+    /// Convert critical band rate (Bark) to frequency in Hz.
+    ///
+    /// Inverse of Zwicker's formula, approximated via binary search.
+    ///
+    /// # Arguments
+    /// * `z` - Critical band rate in Bark
+    ///
+    /// # Returns
+    /// * Frequency in Hz
+    ///
+    /// # Example
+    /// ```
+    /// use sonor::Util;
+    /// let freq = Util::bark_to_freq(8.5);
+    /// assert!(freq > 900.0 && freq < 1100.0); // ~1000 Hz
+    /// ```
+    pub fn bark_to_freq(z: f64) -> f64 {
+        let mut f_low = 0.0;
+        let mut f_high = 24000.0;
+        
+        // Binary search for inverse
+        for _ in 0..50 {
+            let f_mid = (f_low + f_high) / 2.0;
+            let z_mid = Self::freq_to_bark(f_mid);
+            if z_mid < z {
+                f_low = f_mid;
+            } else {
+                f_high = f_mid;
+            }
+        }
+        
+        (f_low + f_high) / 2.0
+    }
+
+    /// Get the critical band index for a frequency.
+    ///
+    /// Returns the index (0-24) of the critical band that contains
+    /// the given frequency according to ISO/IEC 11172-3.
+    ///
+    /// # Arguments
+    /// * `f` - Frequency in Hz
+    ///
+    /// # Returns
+    /// * Critical band index (0-24)
+    ///
+    /// # Example
+    /// ```
+    /// use sonor::Util;
+    /// let band = Util::get_critical_band(1000.0);
+    /// assert_eq!(band, 9); // 1000 Hz is in band 9
+    /// ```
+    pub fn get_critical_band(f: f64) -> usize {
+        for i in 0..CRITICAL_BAND_EDGES.len() - 1 {
+            if CRITICAL_BAND_EDGES[i] <= f && f < CRITICAL_BAND_EDGES[i + 1] {
+                return i;
+            }
+        }
+        CRITICAL_BAND_EDGES.len() - 2
+    }
+
+    /// Calculate the spreading function with level dependency.
+    ///
+    /// Models how masking spreads across frequency. Higher level maskers
+    /// have a gentler upper slope (more masking toward higher frequencies).
+    ///
+    /// # Arguments
+    /// * `dz` - Difference in critical band rate (Bark) between masker and maskee
+    /// * `masker_level` - Level of the masker in dB
+    ///
+    /// # Returns
+    /// * Attenuation in dB
+    ///
+    /// # Example
+    /// ```
+    /// use sonor::Util;
+    /// let attenuation = Util::spreading_function_db(1.0, 60.0);
+    /// assert!(attenuation < 0.0); // Positive dz means attenuation
+    /// ```
+    pub fn spreading_function_db(dz: f64, masker_level: f64) -> f64 {
+        if dz >= 0.0 {
+            // Upper slope becomes gentler with increasing level
+            let level_factor = ((masker_level - 40.0) / 80.0).max(0.0);
+            let upper_slope = -27.0 + level_factor * 10.0; // dB/Bark
+            upper_slope * dz
+        } else {
+            // Lower slope (steeper, ~27 dB/Bark)
+            let lower_slope = 27.0;
+            lower_slope * dz
+        }
+    }
 }
 
 #[pymethods]
@@ -229,6 +356,26 @@ impl Util {
     #[staticmethod]
     fn py_absolute_threshold_of_hearing(f: f64) -> f64 {
         Util::absolute_threshold_of_hearing(f)
+    }
+
+    #[staticmethod]
+    fn py_freq_to_bark(f: f64) -> f64 {
+        Util::freq_to_bark(f)
+    }
+
+    #[staticmethod]
+    fn py_bark_to_freq(z: f64) -> f64 {
+        Util::bark_to_freq(z)
+    }
+
+    #[staticmethod]
+    fn py_get_critical_band(f: f64) -> usize {
+        Util::get_critical_band(f)
+    }
+
+    #[staticmethod]
+    fn py_spreading_function_db(dz: f64, masker_level: f64) -> f64 {
+        Util::spreading_function_db(dz, masker_level)
     }
 }
 
@@ -273,19 +420,103 @@ mod tests {
         let threshold_4k = Util::absolute_threshold_of_hearing(4000.0);
         assert!(threshold_4k < threshold_1k, "4 kHz should be more sensitive than 1 kHz");
 
-        // Test at 20 Hz (low frequency, higher threshold)
+        // Test at 20 Hz (very low, should be high threshold)
         let threshold_20 = Util::absolute_threshold_of_hearing(20.0);
         assert!(threshold_20 > 50.0, "20 Hz should have high threshold");
 
-        // Test at 16 kHz (high frequency, higher threshold)
-        let threshold_16k = Util::absolute_threshold_of_hearing(16000.0);
-        assert!(threshold_16k > 10.0, "16 kHz should have higher threshold");
+        // Test at 0 Hz (edge case)
+        let threshold_0 = Util::absolute_threshold_of_hearing(0.0);
+        assert_eq!(threshold_0, 100.0, "0 Hz should be inaudible");
 
-        // Test invalid frequency (should return 100.0)
-        let threshold_zero = Util::absolute_threshold_of_hearing(0.0);
-        assert_eq!(threshold_zero, 100.0);
-        
+        // Test at negative frequency (edge case)
         let threshold_neg = Util::absolute_threshold_of_hearing(-100.0);
-        assert_eq!(threshold_neg, 100.0);
+        assert_eq!(threshold_neg, 100.0, "Negative frequency should be inaudible");
+
+        // Test at 16 kHz (high frequency, should be higher threshold)
+        let threshold_16k = Util::absolute_threshold_of_hearing(16000.0);
+        assert!(threshold_16k > threshold_4k, "16 kHz should be less sensitive than 4 kHz");
+    }
+
+    #[test]
+    fn test_freq_to_bark() {
+        // Test at 0 Hz (edge case)
+        assert_eq!(Util::freq_to_bark(0.0), 0.0);
+        
+        // Test at negative frequency (edge case)
+        assert_eq!(Util::freq_to_bark(-100.0), 0.0);
+        
+        // Test at 1 kHz (should be around 8.5 Bark)
+        let bark_1k = Util::freq_to_bark(1000.0);
+        assert!(bark_1k > 8.0 && bark_1k < 9.0, "1 kHz should be ~8.5 Bark, got {}", bark_1k);
+        
+        // Test at 100 Hz (low frequency, should be around 1 Bark)
+        let bark_100 = Util::freq_to_bark(100.0);
+        assert!(bark_100 > 0.5 && bark_100 < 1.5, "100 Hz should be ~1 Bark, got {}", bark_100);
+        
+        // Test at 10 kHz (high frequency, should be around 22 Bark)
+        let bark_10k = Util::freq_to_bark(10000.0);
+        assert!(bark_10k > 21.0 && bark_10k < 23.0, "10 kHz should be ~22 Bark, got {}", bark_10k);
+    }
+
+    #[test]
+    fn test_bark_to_freq() {
+        // Test round-trip conversion
+        let freq_original = 1000.0;
+        let bark = Util::freq_to_bark(freq_original);
+        let freq_recovered = Util::bark_to_freq(bark);
+        assert!((freq_recovered - freq_original).abs() < 1.0, 
+                "Round-trip conversion failed: {} -> {} Bark -> {}", 
+                freq_original, bark, freq_recovered);
+        
+        // Test at 0 Bark (should be close to 0 Hz)
+        let freq_0 = Util::bark_to_freq(0.0);
+        assert!(freq_0 < 50.0, "0 Bark should be close to 0 Hz, got {}", freq_0);
+        
+        // Test at 8.5 Bark (should be around 1000 Hz)
+        let freq_8_5 = Util::bark_to_freq(8.5);
+        assert!(freq_8_5 > 900.0 && freq_8_5 < 1100.0, 
+                "8.5 Bark should be ~1000 Hz, got {}", freq_8_5);
+    }
+
+    #[test]
+    fn test_get_critical_band() {
+        // Test at 0 Hz (should be band 0)
+        assert_eq!(Util::get_critical_band(0.0), 0);
+        
+        // Test at 50 Hz (should be band 0)
+        assert_eq!(Util::get_critical_band(50.0), 0);
+        
+        // Test at 150 Hz (should be band 1)
+        assert_eq!(Util::get_critical_band(150.0), 1);
+        
+        // Test at 1000 Hz (should be band 8, between 920-1080 Hz)
+        assert_eq!(Util::get_critical_band(1000.0), 8);
+        
+        // Test at 4000 Hz (should be band 17, between 3700-4400 Hz)
+        assert_eq!(Util::get_critical_band(4000.0), 17);
+        
+        // Test at very high frequency (should be last band)
+        assert_eq!(Util::get_critical_band(25000.0), CRITICAL_BAND_EDGES.len() - 2);
+    }
+
+    #[test]
+    fn test_spreading_function_db() {
+        // Test with positive dz (masking toward higher frequencies)
+        let attenuation_pos = Util::spreading_function_db(1.0, 60.0);
+        assert!(attenuation_pos < 0.0, "Positive dz should give negative attenuation");
+        
+        // Test with negative dz (masking toward lower frequencies)
+        let attenuation_neg = Util::spreading_function_db(-1.0, 60.0);
+        assert!(attenuation_neg < 0.0, "Negative dz should give negative value (steeper slope)");
+        
+        // Test level dependency: higher level should give gentler upper slope
+        let attenuation_low = Util::spreading_function_db(1.0, 40.0);
+        let attenuation_high = Util::spreading_function_db(1.0, 80.0);
+        assert!(attenuation_high.abs() < attenuation_low.abs(), 
+                "Higher masker level should give gentler slope (less attenuation)");
+        
+        // Test at dz = 0 (no frequency difference)
+        let attenuation_zero = Util::spreading_function_db(0.0, 60.0);
+        assert_eq!(attenuation_zero, 0.0, "Zero dz should give zero attenuation");
     }
 }

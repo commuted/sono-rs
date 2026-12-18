@@ -6,7 +6,6 @@
 //! - WhiteNoiseElement: Random noise for percussion and effects
 
 use pyo3::prelude::*;
-use std::collections::HashMap;
 use std::f64::consts::PI;
 use rand::Rng;
 use rand::rngs::StdRng;
@@ -117,33 +116,6 @@ impl SawtoothElement {
         self.phase = phase;
     }
 
-    fn get_phase(&self) -> f64 {
-        self.phase
-    }
-
-    fn get_name(&self) -> String {
-        self.name.clone()
-    }
-
-    fn get_frequency(&self) -> f64 {
-        self.frequency
-    }
-
-    fn set_frequency(&mut self, frequency: f64) -> PyResult<()> {
-        if frequency <= 0.0 {
-            return Err(pyo3::exceptions::PyValueError::new_err(
-                "Frequency must be positive",
-            ));
-        }
-        self.frequency = frequency;
-        self.phase_increment = (frequency / self.sample_rate as f64) * 2.0 * PI;
-        Ok(())
-    }
-
-    fn get_sample_rate(&self) -> i32 {
-        self.sample_rate
-    }
-
     fn set_sample_rate(&mut self, sample_rate: i32) -> PyResult<()> {
         if sample_rate <= 0 {
             return Err(pyo3::exceptions::PyValueError::new_err(
@@ -155,16 +127,112 @@ impl SawtoothElement {
         Ok(())
     }
 
-    fn get_scale(&self) -> f64 {
-        self.scale
+    fn get_type(&self) -> &'static str {
+        "SawtoothElement"
     }
+}
 
+impl SawtoothElement {
+    // Public Rust API (non-Python)
+    pub fn new_rust(
+        frequency: f64,
+        sample_rate: i32,
+        name: Option<String>,
+        phase: f64,
+        scale: f64,
+    ) -> Result<Self, String> {
+        if frequency <= 0.0 {
+            return Err("Frequency must be positive".to_string());
+        }
+        if sample_rate <= 0 {
+            return Err("Sample rate must be positive".to_string());
+        }
+
+        let name = name.unwrap_or_else(|| format!("SawtoothElement_{}", rand::random::<u64>()));
+        let phase_increment = (frequency / sample_rate as f64) * 2.0 * PI;
+
+        Ok(SawtoothElement {
+            frequency,
+            sample_rate,
+            name,
+            phase,
+            init_phase: phase,
+            scale,
+            on: false,
+            settled_off: true,
+            last_sample: 0.0,
+            sample_val: 0.0,
+            phase_increment,
+        })
+    }
+    
+    pub fn set_on_rust(&mut self) {
+        self.set_on();
+    }
+    
+    pub fn sample_rust(&mut self) -> f64 {
+        self.sample()
+    }
+    
+    pub fn sample_pluck_rust(&mut self) {
+        self.sample_pluck();
+    }
+    
+    pub fn set_off_rust(&mut self) {
+        self.set_off();
+    }
+    
+    pub fn set_scale_rust(&mut self, scale: f64) {
+        self.scale = scale;
+    }
+    
     fn set_scale(&mut self, scale: f64) {
         self.scale = scale;
     }
-
-    fn get_type(&self) -> &'static str {
-        "SawtoothElement"
+    
+    pub fn get_scale_rust(&self) -> f64 {
+        self.get_scale()
+    }
+    
+    pub fn get_type_rust(&self) -> &'static str {
+        self.get_type()
+    }
+    
+    pub fn get_name_rust(&self) -> String {
+        self.get_name()
+    }
+    
+    pub fn get_frequency(&self) -> f64 {
+        self.frequency
+    }
+    
+    pub fn get_sample_rate(&self) -> i32 {
+        self.sample_rate
+    }
+    
+    pub fn get_phase(&self) -> f64 {
+        self.phase
+    }
+    
+    pub fn get_scale(&self) -> f64 {
+        self.scale
+    }
+    
+    pub fn get_name(&self) -> String {
+        self.name.clone()
+    }
+    
+    pub fn is_on(&self) -> bool {
+        self.on
+    }
+    
+    pub fn is_settled_off(&self) -> bool {
+        self.settled_off
+    }
+    
+    pub fn set_frequency(&mut self, frequency: f64) {
+        self.frequency = frequency;
+        self.phase_increment = (frequency / self.sample_rate as f64) * 2.0 * PI;
     }
 }
 
@@ -281,10 +349,6 @@ impl SquareElement {
         Ok(())
     }
 
-    fn get_duty_cycle(&self) -> f64 {
-        self.duty_cycle
-    }
-
     fn set_phase(&mut self, phase: f64) {
         self.phase = phase;
     }
@@ -292,33 +356,6 @@ impl SquareElement {
     fn set_init_phase(&mut self, phase: f64) {
         self.init_phase = phase;
         self.phase = phase;
-    }
-
-    fn get_phase(&self) -> f64 {
-        self.phase
-    }
-
-    fn get_name(&self) -> String {
-        self.name.clone()
-    }
-
-    fn get_frequency(&self) -> f64 {
-        self.frequency
-    }
-
-    fn set_frequency(&mut self, frequency: f64) -> PyResult<()> {
-        if frequency <= 0.0 {
-            return Err(pyo3::exceptions::PyValueError::new_err(
-                "Frequency must be positive",
-            ));
-        }
-        self.frequency = frequency;
-        self.phase_increment = (frequency / self.sample_rate as f64) * 2.0 * PI;
-        Ok(())
-    }
-
-    fn get_sample_rate(&self) -> i32 {
-        self.sample_rate
     }
 
     fn set_sample_rate(&mut self, sample_rate: i32) -> PyResult<()> {
@@ -332,16 +369,100 @@ impl SquareElement {
         Ok(())
     }
 
-    fn get_scale(&self) -> f64 {
-        self.scale
+    fn get_type(&self) -> &'static str {
+        "SquareElement"
     }
+}
 
+impl SquareElement {
+    // Public Rust API (non-Python)
+    pub fn new_rust(
+        frequency: f64,
+        sample_rate: i32,
+        name: Option<String>,
+        phase: f64,
+        scale: f64,
+        duty_cycle: f64,
+    ) -> Result<Self, String> {
+        if frequency <= 0.0 {
+            return Err("Frequency must be positive".to_string());
+        }
+        if sample_rate <= 0 {
+            return Err("Sample rate must be positive".to_string());
+        }
+        if duty_cycle < 0.0 || duty_cycle > 1.0 {
+            return Err("Duty cycle must be between 0.0 and 1.0".to_string());
+        }
+
+        let name = name.unwrap_or_else(|| format!("SquareElement_{}", rand::random::<u64>()));
+        let phase_increment = (frequency / sample_rate as f64) * 2.0 * PI;
+
+        Ok(SquareElement {
+            frequency,
+            sample_rate,
+            duty_cycle,
+            name,
+            phase,
+            init_phase: phase,
+            scale,
+            on: false,
+            settled_off: true,
+            last_sample: 0.0,
+            sample_val: 0.0,
+            phase_increment,
+        })
+    }
+    
+    pub fn set_on_rust(&mut self) {
+        self.set_on();
+    }
+    
+    pub fn sample_rust(&mut self) -> f64 {
+        self.sample()
+    }
+    
+    pub fn set_scale_rust(&mut self, scale: f64) {
+        self.scale = scale;
+    }
+    
     fn set_scale(&mut self, scale: f64) {
         self.scale = scale;
     }
-
-    fn get_type(&self) -> &'static str {
-        "SquareElement"
+    
+    pub fn get_scale_rust(&self) -> f64 {
+        self.get_scale()
+    }
+    
+    pub fn get_name_rust(&self) -> String {
+        self.get_name()
+    }
+    
+    pub fn get_frequency(&self) -> f64 {
+        self.frequency
+    }
+    
+    pub fn get_sample_rate(&self) -> i32 {
+        self.sample_rate
+    }
+    
+    pub fn get_phase(&self) -> f64 {
+        self.phase
+    }
+    
+    pub fn get_scale(&self) -> f64 {
+        self.scale
+    }
+    
+    pub fn get_name(&self) -> String {
+        self.name.clone()
+    }
+    
+    pub fn get_duty_cycle(&self) -> f64 {
+        self.duty_cycle
+    }
+    
+    pub fn set_duty_cycle_rust(&mut self, duty_cycle: f64) {
+        self.duty_cycle = duty_cycle;
     }
 }
 
@@ -412,14 +533,6 @@ impl WhiteNoiseElement {
         self.sample()
     }
 
-    fn get_name(&self) -> String {
-        self.name.clone()
-    }
-
-    fn get_sample_rate(&self) -> i32 {
-        self.sample_rate
-    }
-
     fn set_sample_rate(&mut self, sample_rate: i32) -> PyResult<()> {
         if sample_rate <= 0 {
             return Err(pyo3::exceptions::PyValueError::new_err(
@@ -428,14 +541,6 @@ impl WhiteNoiseElement {
         }
         self.sample_rate = sample_rate;
         Ok(())
-    }
-
-    fn get_scale(&self) -> f64 {
-        self.scale
-    }
-
-    fn set_scale(&mut self, scale: f64) {
-        self.scale = scale;
     }
 
     fn get_type(&self) -> &'static str {
@@ -453,6 +558,72 @@ impl WhiteNoiseElement {
         } else {
             StdRng::from_entropy()
         };
+    }
+}
+
+impl WhiteNoiseElement {
+    // Public Rust API (non-Python)
+    pub fn new_rust(
+        name: Option<String>,
+        scale: f64,
+        seed: Option<u64>,
+    ) -> Result<Self, String> {
+        let sample_rate = 44100; // Default sample rate
+        let name = name.unwrap_or_else(|| format!("WhiteNoiseElement_{}", rand::random::<u64>()));
+        let rng = if let Some(s) = seed {
+            StdRng::seed_from_u64(s)
+        } else {
+            StdRng::from_entropy()
+        };
+
+        Ok(WhiteNoiseElement {
+            sample_rate,
+            name,
+            scale,
+            seed,
+            on: false,
+            rng,
+        })
+    }
+    
+    pub fn set_on_rust(&mut self) {
+        self.set_on();
+    }
+    
+    pub fn sample_rust(&mut self) -> f64 {
+        self.sample()
+    }
+    
+    pub fn set_scale_rust(&mut self, scale: f64) {
+        self.scale = scale;
+    }
+    
+    fn set_scale(&mut self, scale: f64) {
+        self.scale = scale;
+    }
+    
+    pub fn get_scale(&self) -> f64 {
+        self.scale
+    }
+    
+    pub fn get_name(&self) -> String {
+        self.name.clone()
+    }
+    
+    pub fn get_sample_rate(&self) -> i32 {
+        self.sample_rate
+    }
+    
+    pub fn set_off_rust(&mut self) {
+        self.set_off();
+    }
+    
+    pub fn is_on(&self) -> bool {
+        self.on
+    }
+    
+    pub fn get_type_rust(&self) -> &'static str {
+        self.get_type()
     }
 }
 

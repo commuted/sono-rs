@@ -24,6 +24,9 @@ pub mod music;
 pub mod sequencer;
 pub mod util;
 
+#[cfg(test)]
+pub mod test_helpers;
+
 /// Python module initialization
 #[pymodule]
 fn sonor(_py: Python, m: &PyModule) -> PyResult<()> {
