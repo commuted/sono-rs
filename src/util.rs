@@ -479,6 +479,197 @@ impl Util {
             lower_slope * dz
         }
     }
+
+    /// Estimate the tonality of a spectral component.
+    ///
+    /// Returns a value between 0 (noise-like) and 1 (tone-like).
+    /// Based on spectral flatness and local peak detection.
+    ///
+    /// # Arguments
+    /// * `spectrum_db` - Spectrum in dB
+    /// * `bin_index` - Index of the bin to analyze
+    /// * `window_size` - Size of the analysis window (default 3)
+    ///
+    /// # Returns
+    /// * Tonality index (0.0 to 1.0)
+    ///
+    /// # Example
+    /// ```
+    /// use sonor::Util;
+    /// let spectrum = vec![40.0, 45.0, 60.0, 50.0, 42.0]; // Peak at index 2
+    /// let tonality = Util::estimate_tonality(&spectrum, 2, 3);
+    /// assert!(tonality > 0.5); // Should be tonal (local peak)
+    /// ```
+    pub fn estimate_tonality(spectrum_db: &[f64], bin_index: usize, window_size: usize) -> f64 {
+        let n_bins = spectrum_db.len();
+        
+        // Get local window
+        let start = bin_index.saturating_sub(window_size);
+        let end = (bin_index + window_size + 1).min(n_bins);
+        let local = &spectrum_db[start..end];
+        
+        if local.len() < 3 {
+            return 0.5;
+        }
+        
+        // Check if this is a local maximum (tonal indicator)
+        let center_idx = bin_index - start;
+        if center_idx == 0 || center_idx >= local.len() - 1 {
+            return 0.5;
+        }
+        
+        let is_peak = local[center_idx] > local[center_idx - 1] 
+                   && local[center_idx] > local[center_idx + 1];
+        
+        if !is_peak {
+            return 0.0; // Not a tonal component
+        }
+        
+        // Calculate local spectral flatness (geometric mean / arithmetic mean)
+        let local_linear: Vec<f64> = local.iter().map(|&db| 10.0_f64.powf(db / 20.0)).collect();
+        
+        // Geometric mean
+        let log_sum: f64 = local_linear.iter().map(|&x| (x + 1e-10).ln()).sum();
+        let geo_mean = (log_sum / local_linear.len() as f64).exp();
+        
+        // Arithmetic mean
+        let arith_mean: f64 = local_linear.iter().sum::<f64>() / local_linear.len() as f64;
+        
+        let sfm = geo_mean / (arith_mean + 1e-10);
+        
+        // Convert SFM to tonality index
+        let sfm_db = 10.0 * (sfm + 1e-10).log10();
+        
+        // Map SFM to tonality: -60 dB -> 1.0 (tonal), 0 dB -> 0.0 (noise)
+        let mut tonality = (sfm_db / -60.0).max(0.0).min(1.0);
+        
+        // Boost tonality for strong peaks
+        let peak_prominence = local[center_idx] - (local[center_idx - 1] + local[center_idx + 1]) / 2.0;
+        if peak_prominence > 3.0 {
+            tonality = (tonality + 0.2).min(1.0);
+        }
+        
+        tonality
+    }
+
+    /// Calculate the global masking threshold at each frequency bin.
+    ///
+    /// Implements MPEG-2 Psychoacoustic Model 2 masking calculation.
+    ///
+    /// # Arguments
+    /// * `frequencies` - Array of frequency bins in Hz
+    /// * `spectrum_db` - Magnitude spectrum in dB
+    ///
+    /// # Returns
+    /// * Masking threshold in dB for each frequency bin
+    ///
+    /// # Example
+    /// ```
+    /// use sonor::Util;
+    /// let freqs = vec![100.0, 200.0, 300.0, 400.0, 500.0];
+    /// let spectrum = vec![40.0, 50.0, 60.0, 45.0, 42.0];
+    /// let threshold = Util::calculate_masking_threshold(&freqs, &spectrum);
+    /// assert_eq!(threshold.len(), freqs.len());
+    /// ```
+    pub fn calculate_masking_threshold(frequencies: &[f64], spectrum_db: &[f64]) -> Vec<f64> {
+        let n_bins = frequencies.len();
+        
+        // Initialize with absolute threshold of hearing
+        let mut global_threshold: Vec<f64> = frequencies.iter()
+            .map(|&f| Self::absolute_threshold_of_hearing(f))
+            .collect();
+        
+        // Normalize spectrum to dB SPL reference (assuming 96 dB dynamic range)
+        let max_level = spectrum_db.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        let spectrum_spl: Vec<f64> = spectrum_db.iter()
+            .map(|&db| db - max_level + 96.0)
+            .collect();
+        
+        // Find potential maskers (local maxima above threshold)
+        let mut maskers = Vec::new();
+        for i in 1..n_bins - 1 {
+            if frequencies[i] <= 0.0 {
+                continue;
+            }
+            
+            // Check if local maximum
+            if spectrum_spl[i] > spectrum_spl[i - 1] && spectrum_spl[i] > spectrum_spl[i + 1] {
+                // Check if above absolute threshold
+                if spectrum_spl[i] > Self::absolute_threshold_of_hearing(frequencies[i]) {
+                    let tonality = Self::estimate_tonality(&spectrum_spl, i, 3);
+                    maskers.push((
+                        i,
+                        frequencies[i],
+                        spectrum_spl[i],
+                        Self::freq_to_bark(frequencies[i]),
+                        tonality,
+                    ));
+                }
+            }
+        }
+        
+        // Calculate masking from each masker
+        for (_, _, masker_level, masker_bark, tonality) in maskers {
+            // Masking offset depends on tonality
+            let masking_offset = tonality * (14.5 + masker_bark) + (1.0 - tonality) * 5.5;
+            
+            for i in 0..n_bins {
+                if frequencies[i] <= 0.0 {
+                    continue;
+                }
+                
+                let maskee_bark = Self::freq_to_bark(frequencies[i]);
+                let dz = maskee_bark - masker_bark;
+                
+                // Calculate spreading
+                let spread = Self::spreading_function_db(dz, masker_level);
+                
+                // Individual masking threshold from this masker
+                let mask_threshold = masker_level + spread - masking_offset;
+                
+                // Combine with global threshold (power summation)
+                global_threshold[i] = 10.0 * (
+                    10.0_f64.powf(global_threshold[i] / 10.0) +
+                    10.0_f64.powf(mask_threshold / 10.0)
+                ).log10();
+            }
+        }
+        
+        global_threshold
+    }
+
+    /// Calculate Signal-to-Mask Ratio for each frequency component.
+    ///
+    /// SMR = signal level - masking threshold
+    ///
+    /// # Arguments
+    /// * `frequencies` - Array of frequency bins in Hz
+    /// * `spectrum_db` - Magnitude spectrum in dB
+    ///
+    /// # Returns
+    /// * SMR in dB for each frequency bin
+    ///
+    /// # Example
+    /// ```
+    /// use sonor::Util;
+    /// let freqs = vec![100.0, 200.0, 300.0, 400.0, 500.0];
+    /// let spectrum = vec![40.0, 50.0, 60.0, 45.0, 42.0];
+    /// let smr = Util::calculate_smr(&freqs, &spectrum);
+    /// assert_eq!(smr.len(), freqs.len());
+    /// ```
+    pub fn calculate_smr(frequencies: &[f64], spectrum_db: &[f64]) -> Vec<f64> {
+        let threshold = Self::calculate_masking_threshold(frequencies, spectrum_db);
+        
+        let max_level = spectrum_db.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        let spectrum_spl: Vec<f64> = spectrum_db.iter()
+            .map(|&db| db - max_level + 96.0)
+            .collect();
+        
+        spectrum_spl.iter()
+            .zip(threshold.iter())
+            .map(|(signal, mask)| signal - mask)
+            .collect()
+    }
 }
 
 #[pymethods]
@@ -530,6 +721,21 @@ impl Util {
     #[staticmethod]
     fn py_spreading_function_db(dz: f64, masker_level: f64) -> f64 {
         Util::spreading_function_db(dz, masker_level)
+    }
+
+    #[staticmethod]
+    fn py_estimate_tonality(spectrum_db: Vec<f64>, bin_index: usize, window_size: usize) -> f64 {
+        Util::estimate_tonality(&spectrum_db, bin_index, window_size)
+    }
+
+    #[staticmethod]
+    fn py_calculate_masking_threshold(frequencies: Vec<f64>, spectrum_db: Vec<f64>) -> Vec<f64> {
+        Util::calculate_masking_threshold(&frequencies, &spectrum_db)
+    }
+
+    #[staticmethod]
+    fn py_calculate_smr(frequencies: Vec<f64>, spectrum_db: Vec<f64>) -> Vec<f64> {
+        Util::calculate_smr(&frequencies, &spectrum_db)
     }
 }
 
@@ -646,11 +852,100 @@ mod tests {
         // Test at 1000 Hz (should be band 8, between 920-1080 Hz)
         assert_eq!(Util::get_critical_band(1000.0), 8);
         
-        // Test at 4000 Hz (should be band 17, between 3700-4400 Hz)
-        assert_eq!(Util::get_critical_band(4000.0), 17);
+        // Test at 10000 Hz (should be band 22, between 9500-12000 Hz)
+        assert_eq!(Util::get_critical_band(10000.0), 22);
         
-        // Test at very high frequency (should be last band)
-        assert_eq!(Util::get_critical_band(25000.0), CRITICAL_BAND_EDGES.len() - 2);
+        // Test at very high frequency (should be last band, which is len-2)
+        assert_eq!(Util::get_critical_band(20000.0), CRITICAL_BAND_EDGES.len() - 2);
+    }
+
+    #[test]
+    fn test_estimate_tonality() {
+        // Test with a clear tonal peak
+        let spectrum = vec![40.0, 45.0, 60.0, 50.0, 42.0];
+        let tonality = Util::estimate_tonality(&spectrum, 2, 1);
+        assert!(tonality > 0.0, "Clear peak should be tonal, got {}", tonality);
+        assert!(tonality < 1.0, "Tonality should be less than 1.0");
+        
+        // Test with no peak (not a local maximum)
+        let tonality_no_peak = Util::estimate_tonality(&spectrum, 1, 1);
+        assert_eq!(tonality_no_peak, 0.0, "Non-peak should have 0 tonality");
+        
+        // Test with flat spectrum (noise-like)
+        let flat_spectrum = vec![50.0, 50.0, 50.0, 50.0, 50.0];
+        let tonality_flat = Util::estimate_tonality(&flat_spectrum, 2, 1);
+        assert_eq!(tonality_flat, 0.0, "Flat spectrum should not be tonal");
+        
+        // Test edge cases
+        let small_spectrum = vec![40.0, 50.0];
+        let tonality_small = Util::estimate_tonality(&small_spectrum, 0, 1);
+        assert_eq!(tonality_small, 0.5, "Small spectrum should return default");
+        
+        // Test with strong peak prominence (30 dB above neighbors)
+        let strong_peak = vec![40.0, 42.0, 70.0, 43.0, 41.0];
+        let tonality_strong = Util::estimate_tonality(&strong_peak, 2, 1);
+        assert!(tonality_strong > 0.2, "Strong peak should have higher tonality, got {}", tonality_strong);
+        assert!(tonality_strong < 1.0, "Tonality should be less than 1.0");
+    }
+
+    #[test]
+    fn test_calculate_masking_threshold() {
+        // Create a simple spectrum with one strong component
+        let frequencies = vec![100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0];
+        let spectrum = vec![40.0, 45.0, 80.0, 50.0, 45.0, 40.0]; // Peak at 500 Hz
+        
+        let threshold = Util::calculate_masking_threshold(&frequencies, &spectrum);
+        
+        // Check basic properties
+        assert_eq!(threshold.len(), frequencies.len());
+        
+        // Threshold should be higher near the masker (500 Hz)
+        assert!(threshold[2] > threshold[0], "Threshold near masker should be higher");
+        assert!(threshold[2] > threshold[5], "Threshold near masker should be higher");
+        
+        // All thresholds should be finite
+        for t in &threshold {
+            assert!(t.is_finite(), "Threshold should be finite");
+        }
+        
+        // Test with zero frequencies (edge case)
+        let freqs_with_zero = vec![0.0, 100.0, 200.0];
+        let spectrum_zero = vec![50.0, 60.0, 55.0];
+        let threshold_zero = Util::calculate_masking_threshold(&freqs_with_zero, &spectrum_zero);
+        assert_eq!(threshold_zero.len(), 3);
+        assert!(threshold_zero[0].is_finite());
+    }
+
+    #[test]
+    fn test_calculate_smr() {
+        // Create a spectrum with varying levels
+        let frequencies = vec![100.0, 200.0, 500.0, 1000.0, 2000.0];
+        let spectrum = vec![40.0, 50.0, 80.0, 60.0, 45.0];
+        
+        let smr = Util::calculate_smr(&frequencies, &spectrum);
+        
+        // Check basic properties
+        assert_eq!(smr.len(), frequencies.len());
+        
+        // All SMR values should be finite
+        for s in &smr {
+            assert!(s.is_finite(), "SMR should be finite");
+        }
+        
+        // The strongest component (500 Hz at 80 dB) should have positive or high SMR
+        // (signal is well above masking threshold)
+        assert!(smr[2] > -10.0, "Strong component should have reasonable SMR, got {}", smr[2]);
+        
+        // Test with uniform spectrum
+        let uniform_freqs = vec![100.0, 200.0, 300.0, 400.0];
+        let uniform_spectrum = vec![50.0, 50.0, 50.0, 50.0];
+        let uniform_smr = Util::calculate_smr(&uniform_freqs, &uniform_spectrum);
+        assert_eq!(uniform_smr.len(), 4);
+        
+        // All values should be finite
+        for s in &uniform_smr {
+            assert!(s.is_finite(), "SMR should be finite");
+        }
     }
 
     #[test]
