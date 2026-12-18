@@ -106,7 +106,7 @@ impl Util {
 
     /// Fix the pop/click at chord start using derivative minimization.
     ///
-    /// Uses optimization to find phases that minimize the derivative
+    /// Uses gradient descent optimization to find phases that minimize the derivative
     /// energy of the summed signal, with a small penalty for non-zero start
     /// values. This produces smoother chord onsets than simple phase spreading.
     ///
@@ -115,10 +115,164 @@ impl Util {
     ///
     /// # Returns
     /// * `Result<(), Box<dyn Error>>` - Ok if successful, Err otherwise
-    pub fn min_derivative(_chord: &mut Chord) -> Result<(), Box<dyn Error>> {
-        // Placeholder - would require scipy-like optimization in Rust
-        // Could use crates like argmin or optimization
+    pub fn min_derivative(chord: &mut Chord) -> Result<(), Box<dyn Error>> {
+        // Get the chord's element hierarchy
+        let dump = chord.dump();
+        
+        // Collect all SoundElement data (name, frequency, scale)
+        let mut element_data: Vec<(String, f64, f64)> = Vec::new();
+        if let Some(child_dump_str) = dump.get("a") {
+            if let Ok(child_dump) = serde_json::from_str::<HashMap<String, String>>(child_dump_str) {
+                Self::collect_sound_element_data(&child_dump, &mut element_data);
+            }
+        }
+        
+        let n = element_data.len();
+        if n == 0 {
+            return Ok(());
+        }
+        
+        // Extract arrays for optimization
+        let names: Vec<String> = element_data.iter().map(|(name, _, _)| name.clone()).collect();
+        let freqs: Vec<f64> = element_data.iter().map(|(_, freq, _)| *freq).collect();
+        let amps: Vec<f64> = element_data.iter().map(|(_, _, amp)| *amp).collect();
+        
+        // Time grid for evaluation (short duration sufficient for optimization)
+        let fs = 2000.0; // sampling frequency
+        let t_duration = 0.05; // evaluation duration
+        let n_samples = (fs * t_duration) as usize;
+        let t_grid: Vec<f64> = (0..n_samples).map(|i| i as f64 / fs).collect();
+        
+        // Objective function: minimize derivative energy + start value penalty
+        let objective = |phases: &[f64]| -> f64 {
+            let mut derivative_energy = 0.0;
+            
+            // Calculate derivative energy over time grid
+            for &t in &t_grid {
+                let mut deriv_sum = 0.0;
+                for i in 0..n {
+                    // d/dt sin(2π f t + φ) = 2π f cos(2π f t + φ)
+                    let angle = 2.0 * PI * freqs[i] * t + phases[i];
+                    deriv_sum += amps[i] * 2.0 * PI * freqs[i] * angle.cos();
+                }
+                derivative_energy += deriv_sum * deriv_sum;
+            }
+            derivative_energy /= n_samples as f64;
+            
+            // Start value penalty
+            let start_sum: f64 = (0..n).map(|i| amps[i] * phases[i].sin()).sum();
+            let start_penalty = 1e-3 * start_sum * start_sum;
+            
+            derivative_energy + start_penalty
+        };
+        
+        // Gradient of objective function
+        let gradient = |phases: &[f64]| -> Vec<f64> {
+            let mut grad = vec![0.0; n];
+            
+            // Gradient of derivative energy
+            for &t in &t_grid {
+                let mut deriv_sum = 0.0;
+                for i in 0..n {
+                    let angle = 2.0 * PI * freqs[i] * t + phases[i];
+                    deriv_sum += amps[i] * 2.0 * PI * freqs[i] * angle.cos();
+                }
+                
+                for i in 0..n {
+                    let angle = 2.0 * PI * freqs[i] * t + phases[i];
+                    // d/dφ of derivative term
+                    grad[i] += 2.0 * deriv_sum * amps[i] * 2.0 * PI * freqs[i] * (-angle.sin());
+                }
+            }
+            
+            for i in 0..n {
+                grad[i] /= n_samples as f64;
+            }
+            
+            // Gradient of start penalty
+            let start_sum: f64 = (0..n).map(|i| amps[i] * phases[i].sin()).sum();
+            for i in 0..n {
+                grad[i] += 2.0 * 1e-3 * start_sum * amps[i] * phases[i].cos();
+            }
+            
+            grad
+        };
+        
+        // Gradient descent optimization
+        let mut phases = vec![0.0; n];
+        let mut learning_rate = 0.1;
+        let max_iterations = 500;
+        let tolerance = 1e-8;
+        
+        let mut prev_cost = objective(&phases);
+        
+        for iteration in 0..max_iterations {
+            let grad = gradient(&phases);
+            
+            // Update phases
+            for i in 0..n {
+                phases[i] -= learning_rate * grad[i];
+                // Keep phases in [-π, π]
+                while phases[i] > PI {
+                    phases[i] -= 2.0 * PI;
+                }
+                while phases[i] < -PI {
+                    phases[i] += 2.0 * PI;
+                }
+            }
+            
+            let cost = objective(&phases);
+            
+            // Check convergence
+            if (prev_cost - cost).abs() < tolerance {
+                break;
+            }
+            
+            // Adaptive learning rate
+            if cost > prev_cost {
+                learning_rate *= 0.5; // Reduce if cost increased
+            } else if iteration % 10 == 0 {
+                learning_rate *= 1.05; // Slowly increase if making progress
+            }
+            
+            prev_cost = cost;
+        }
+        
+        // Build msg to set init_phase for all SoundElements
+        let mut msg: HashMap<String, HashMap<String, Vec<f64>>> = HashMap::new();
+        for (i, name) in names.iter().enumerate() {
+            let mut commands = HashMap::new();
+            commands.insert("set_init_phase".to_string(), vec![phases[i]]);
+            msg.insert(name.clone(), commands);
+        }
+        
+        // Send the message through the chord's msg interface
+        chord.msg(msg);
+        
         Ok(())
+    }
+    
+    /// Recursively collect SoundElement data from a dump hierarchy
+    fn collect_sound_element_data(dump: &HashMap<String, String>, data: &mut Vec<(String, f64, f64)>) {
+        if let Some(elem_type) = dump.get("type") {
+            if elem_type == "SoundElement" {
+                if let (Some(name), Some(freq_str), Some(scale_str)) = 
+                    (dump.get("name"), dump.get("frequency"), dump.get("scale")) {
+                    if let (Ok(freq), Ok(scale)) = (freq_str.parse::<f64>(), scale_str.parse::<f64>()) {
+                        data.push((name.clone(), freq, scale));
+                    }
+                }
+            }
+        }
+        
+        // Recurse into child elements
+        for key in &["a", "b"] {
+            if let Some(child_str) = dump.get(*key) {
+                if let Ok(child_dump) = serde_json::from_str::<HashMap<String, String>>(child_str) {
+                    Self::collect_sound_element_data(&child_dump, data);
+                }
+            }
+        }
     }
 
     /// Spread phases evenly across 2π for a given number of oscillators
