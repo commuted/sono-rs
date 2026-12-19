@@ -1,11 +1,12 @@
 /// Unit tests for utility functions using direct Rust API
 /// Tests for phase alignment utilities (fix_pop, spread_phases, adjust_phases_for_zero_start)
 ///
-/// Note: Psychoacoustic analysis tests are skipped as those features are not implemented
-/// in sonor (see FEATURE_COMPARISON.md)
+/// Psychoacoustic analysis and WAV-to-chord conversion are covered by
+/// test_wav_analysis.rs.
 
 use sonor::util::Util;
 use sonor::music::Chord;
+use sonor::protocol::AudioElement;
 use std::f64::consts::PI;
 
 // ============================================================================
@@ -87,7 +88,7 @@ mod adjust_phases_tests {
     #[test]
     fn test_adjust_phases_single_zero() {
         let mut phases = vec![0.0];
-        Util::adjust_phases_for_zero_start(&mut phases);
+        Util::adjust_phases_for_zero_start(&mut phases).unwrap();
         // Single phase at 0 should stay at 0
         assert_eq!(phases[0], 0.0);
     }
@@ -95,7 +96,7 @@ mod adjust_phases_tests {
     #[test]
     fn test_adjust_phases_two_opposite() {
         let mut phases = vec![0.0, PI];
-        Util::adjust_phases_for_zero_start(&mut phases);
+        Util::adjust_phases_for_zero_start(&mut phases).unwrap();
         
         // sin(0) + sin(π) = 0 + 0 = 0, already at zero
         // Phases might be adjusted slightly but sum should be near zero
@@ -108,7 +109,7 @@ mod adjust_phases_tests {
         // Start with phases that don't sum to zero
         let mut phases = vec![0.0, PI / 4.0, PI / 2.0];
         
-        Util::adjust_phases_for_zero_start(&mut phases);
+        Util::adjust_phases_for_zero_start(&mut phases).unwrap();
         
         // After adjustment, sum of sin(phase) should be near zero
         let sum = phases.iter().map(|p| p.sin()).sum::<f64>();
@@ -121,7 +122,7 @@ mod adjust_phases_tests {
             let mut phases = Util::spread_phases(n);
             let original_len = phases.len();
             
-            Util::adjust_phases_for_zero_start(&mut phases);
+            Util::adjust_phases_for_zero_start(&mut phases).unwrap();
             
             assert_eq!(phases.len(), original_len);
         }
@@ -131,7 +132,7 @@ mod adjust_phases_tests {
     fn test_adjust_phases_range_bounded() {
         let mut phases = vec![0.0, PI / 3.0, 2.0 * PI / 3.0, PI];
         
-        Util::adjust_phases_for_zero_start(&mut phases);
+        Util::adjust_phases_for_zero_start(&mut phases).unwrap();
         
         // All phases should remain in reasonable range
         for phase in &phases {
@@ -274,7 +275,7 @@ mod integration_tests {
         assert_eq!(phases.len(), n);
         
         // Adjust for zero start
-        Util::adjust_phases_for_zero_start(&mut phases);
+        Util::adjust_phases_for_zero_start(&mut phases).unwrap();
         
         // Sum should be near zero
         let sum = phases.iter().map(|p| p.sin()).sum::<f64>();
@@ -334,39 +335,3 @@ mod integration_tests {
         }
     }
 }
-
-// ============================================================================
-// Notes on Skipped Tests
-// ============================================================================
-
-// The following test categories from test_util.py are NOT ported because
-// the underlying features are not implemented in sonor (see FEATURE_COMPARISON.md):
-//
-// 1. min_derivative tests - Requires scipy-like optimization library
-//    - TestMinDerivativeBasic
-//    - TestMinDerivativeEmptyChord
-//    - TestMinDerivativeSingleElement
-//    - TestMinDerivativeMultipleElements
-//    - TestMinDerivativeComparison
-//
-// 2. Psychoacoustic analysis tests - Requires MPEG-2 Model 2 implementation
-//    - TestAbsoluteThresholdOfHearing
-//    - TestFreqToBark
-//    - TestBarkToFreq
-//    - TestGetCriticalBand
-//    - TestSpreadingFunction
-//    - TestEstimateTonality
-//    - TestCalculateMaskingThreshold
-//    - TestCalculateSMR
-//
-// 3. WAV file analysis tests - Requires FFT and psychoacoustic analysis
-//    - TestReadWAVFile
-//    - TestAnalyzeSpectrum
-//    - TestSelectFrequenciesPsychoacoustic
-//    - TestCreateSoundFromComponents
-//    - TestWAVToChord
-//    - TestArrayToChord
-//
-// These features represent approximately 49% of the sono library functionality
-// that is not yet implemented in sonor. See FEATURE_COMPARISON.md for details
-// on implementation priorities and required dependencies.

@@ -193,13 +193,13 @@ mod square_tests {
     #[test]
     fn test_square_duty_cycle_boundary_zero() {
         let result = SquareElement::new_rust(440.0, 44100, None, 0.0, 1.0, 0.0);
-        assert!(result.is_ok());
+        assert!(result.is_err());
     }
 
     #[test]
     fn test_square_duty_cycle_boundary_one() {
         let result = SquareElement::new_rust(440.0, 44100, None, 0.0, 1.0, 1.0);
-        assert!(result.is_ok());
+        assert!(result.is_err());
     }
 
     // ============================================================================

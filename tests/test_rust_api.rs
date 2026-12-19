@@ -384,7 +384,7 @@ mod sound_element_tests {
         }
         
         // Change frequency
-        elem.set_frequency(880.0);
+        elem.set_frequency(880.0).unwrap();
         
         // Generate more samples at 880 Hz
         for _ in 0..1000 {

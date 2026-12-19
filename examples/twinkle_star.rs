@@ -23,7 +23,19 @@ struct Note {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("🎵 Twinkle Twinkle Little Star 🎵\n");
     
-    let sample_rate = 44100;
+    // Setup audio output
+    let host = cpal::default_host();
+    let device = host.default_output_device()
+        .ok_or("No output device available")?;
+    
+    let config = device.default_output_config()?;
+    println!("Output device: {}", device.name()?);
+    println!("Sample rate: {} Hz", config.sample_rate().0);
+    println!("Channels: {}", config.channels());
+    println!();
+    
+    // The notes are computed at the rate of the device, or their pitch would be off
+    let sample_rate = config.sample_rate().0 as usize;
     let quarter_note = sample_rate / 2; // 0.5 seconds at 120 BPM
     let half_note = quarter_note * 2;
     
@@ -63,16 +75,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("  Twinkle twinkle little star");
     println!("  How I wonder what you are\n");
     
-    // Setup audio output
-    let host = cpal::default_host();
-    let device = host.default_output_device()
-        .ok_or("No output device available")?;
-    
-    let config = device.default_output_config()?;
-    println!("Output device: {}", device.name()?);
-    println!("Sample rate: {} Hz", config.sample_rate().0);
-    println!("Channels: {}", config.channels());
-    println!("\nPlaying...\n");
+    println!("Playing...\n");
     
     // Extract channels before config is moved
     let channels = config.channels();

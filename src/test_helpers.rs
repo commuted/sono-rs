@@ -18,7 +18,10 @@ pub fn msg_get(property: &str) -> HashMap<String, HashMap<String, Vec<String>>> 
 pub fn msg_set(property: &str, value: &str) -> HashMap<String, HashMap<String, Vec<String>>> {
     let mut msg = HashMap::new();
     let mut commands = HashMap::new();
-    commands.insert(property.to_string(), vec!["set".to_string(), value.to_string()]);
+    commands.insert(
+        property.to_string(),
+        vec!["set".to_string(), value.to_string()],
+    );
     msg.insert("commands".to_string(), commands);
     msg
 }

@@ -558,7 +558,7 @@ mod biquad_accessor_tests {
             1.0
         ).unwrap();
         
-        filter.set_cutoff_rust(3000.0);
+        filter.set_cutoff_rust(3000.0).unwrap();
         assert_eq!(filter.get_cutoff(), 3000.0);
     }
 
@@ -576,7 +576,7 @@ mod biquad_accessor_tests {
             1.0
         ).unwrap();
         
-        filter.set_q_rust(5.0);
+        filter.set_q_rust(5.0).unwrap();
         assert_eq!(filter.get_q(), 5.0);
     }
 
@@ -661,7 +661,7 @@ mod biquad_sweep_tests {
         // Sweep cutoff from 200 Hz to 4000 Hz
         for i in 0..1000 {
             let cutoff = 200.0 + 3800.0 * (i as f64 / 1000.0);
-            filter.set_cutoff_rust(cutoff);
+            filter.set_cutoff_rust(cutoff).unwrap();
             let _sample = filter.sample_rust();
             // Should not panic or produce NaN
         }
@@ -686,7 +686,7 @@ mod biquad_sweep_tests {
         // Sweep Q from 0.5 to 10.0
         for i in 0..1000 {
             let q = 0.5 + 9.5 * (i as f64 / 1000.0);
-            filter.set_q_rust(q);
+            filter.set_q_rust(q).unwrap();
             let sample = filter.sample_rust();
             assert!(sample.is_finite());
         }

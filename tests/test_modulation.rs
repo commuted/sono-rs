@@ -4,7 +4,6 @@
 use sonor::modulation::{LFO, ADSR, FrequencyModulation, EnvelopedElement};
 use sonor::elements::SoundElement;
 use sonor::protocol::AudioElement;
-use std::f64::consts::PI;
 
 // ============================================================================
 // Helper: ConstantSource for testing
@@ -151,7 +150,8 @@ mod lfo_tests {
         lfo.set_on_rust();
         
         let mut samples = Vec::new();
-        for _ in 0..1000 {
+        // One full cycle at 5 Hz
+        for _ in 0..8820 {
             samples.push(lfo.sample_rust());
         }
         
@@ -175,7 +175,7 @@ mod lfo_tests {
     #[test]
     fn test_lfo_set_rate() {
         let mut lfo = LFO::new_rust(5.0, 1.0, "sine", 44100, None).unwrap();
-        lfo.set_rate_rust(10.0);
+        lfo.set_rate_rust(10.0).unwrap();
         assert_eq!(lfo.get_rate(), 10.0);
     }
 
@@ -189,7 +189,7 @@ mod lfo_tests {
     #[test]
     fn test_lfo_set_waveform() {
         let mut lfo = LFO::new_rust(5.0, 1.0, "sine", 44100, None).unwrap();
-        lfo.set_waveform_rust("square");
+        lfo.set_waveform_rust("square").unwrap();
         assert_eq!(lfo.get_waveform(), "square");
     }
 }
@@ -342,28 +342,28 @@ mod adsr_tests {
     #[test]
     fn test_adsr_set_attack() {
         let mut adsr = ADSR::new_rust(0.01, 0.1, 0.7, 0.3, 44100, None).unwrap();
-        adsr.set_attack_rust(0.05);
+        adsr.set_attack_rust(0.05).unwrap();
         assert_eq!(adsr.get_attack(), 0.05);
     }
 
     #[test]
     fn test_adsr_set_decay() {
         let mut adsr = ADSR::new_rust(0.01, 0.1, 0.7, 0.3, 44100, None).unwrap();
-        adsr.set_decay_rust(0.2);
+        adsr.set_decay_rust(0.2).unwrap();
         assert_eq!(adsr.get_decay(), 0.2);
     }
 
     #[test]
     fn test_adsr_set_sustain() {
         let mut adsr = ADSR::new_rust(0.01, 0.1, 0.7, 0.3, 44100, None).unwrap();
-        adsr.set_sustain_rust(0.5);
+        adsr.set_sustain_rust(0.5).unwrap();
         assert_eq!(adsr.get_sustain(), 0.5);
     }
 
     #[test]
     fn test_adsr_set_release() {
         let mut adsr = ADSR::new_rust(0.01, 0.1, 0.7, 0.3, 44100, None).unwrap();
-        adsr.set_release_rust(0.5);
+        adsr.set_release_rust(0.5).unwrap();
         assert_eq!(adsr.get_release(), 0.5);
     }
 }

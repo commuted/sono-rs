@@ -18,8 +18,8 @@ This project adheres to a Code of Conduct that all contributors are expected to 
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/yourusername/sonor.git
-   cd sonor
+   git clone https://github.com/commuted/sono-rs.git
+   cd sono-rs
    ```
 
 2. **Install Rust dependencies:**
@@ -53,14 +53,46 @@ cargo test test_name
 cargo test -- --nocapture
 ```
 
-**Python tests:**
-```bash
-# Run all tests
-pytest
+This includes the Rust code in `GUIDE.md`. Do not use `--all-features`: the feature
+`extension-module` is only for building the Python package, and tests do not link with it.
 
-# Run with coverage
-pytest --cov=sonor --cov-report=html
+**Python tests**, after `maturin develop --release`:
+```bash
+# Run the Python code in GUIDE.md
+pytest tests/python
 ```
+
+### Testing sonor against sono
+
+sonor is meant to behave exactly like [sono](https://github.com/commuted/sono). With a copy of sono
+next to this repository, two more checks are possible.
+
+**sono's own tests, run against sonor:**
+```bash
+mkdir -p /tmp/shim && echo 'import sys, sonor; sys.modules["sono"] = sonor' > /tmp/shim/sono.py
+cd ../sono && PYTHONPATH=/tmp/shim python -m pytest -p no:cacheprovider tests
+```
+They all pass, except for `TestFade` in `test_declick.py`, which tests a module internal to sono. Its
+counterpart is in `src/declick.rs`.
+
+**A comparison sample by sample** of elements, chords, sequences and analyses:
+```bash
+PYTHONPATH=../sono/src python tests/parity/compare_with_sono.py
+```
+
+A change in behavior therefore belongs in both projects.
+
+#### Known differences
+
+- `min_derivative` uses its own optimizer instead of SciPy's. The phases may differ; the slope energy
+  that is left agrees to within 0.1% of that of the chord before alignment.
+- SoundElement wraps its phase at 2π, so `get_phase()` differs from sono by multiples of 2π, and
+  long notes stay more accurate.
+- The Rust `Chord::make_a_chord` rejects unknown roots and chord types. The Python one falls back
+  to C and to a single note, like sono.
+- `Chord.recursive_walk`, an internal step of `note_factory_hier_db`, is not exposed.
+- Containers returned by `Sequencer` accessors (`get_channel()`, `get_instruments()`) are copies.
+- Float WAV files, which sono rejects, are supported.
 
 ### Code Style
 
@@ -245,12 +277,11 @@ def function(param1: Type1, param2: Type2) -> ReturnType:
     pass
 ```
 
-### README Updates
+### README and User Guide
 
 When adding significant features:
-- Add to Features section
-- Provide usage examples
-- Update Quick Start if applicable
+- Add to the Features section of the README
+- Explain them in `GUIDE.md`. Its code is run by the tests
 
 ## Reporting Issues
 
@@ -280,7 +311,8 @@ Include:
 3. Create release commit: `chore: release v0.x.0`
 4. Tag release: `git tag v0.x.0`
 5. Push: `git push && git push --tags`
-6. Build and publish to crates.io: `cargo publish`
+6. Build and publish to crates.io: `cargo publish` (this needs another crate name first: `sonor`
+   belongs to an unrelated project)
 7. Build and publish to PyPI: `maturin publish`
 
 ## Questions?

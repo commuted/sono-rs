@@ -1,14 +1,13 @@
-# sonor
+# sono-rs
 
-[![CI](https://github.com/yourusername/sonor/workflows/CI/badge.svg)](https://github.com/yourusername/sonor/actions)
-[![Crates.io](https://img.shields.io/crates/v/sonor.svg)](https://crates.io/crates/sonor)
-[![Documentation](https://docs.rs/sonor/badge.svg)](https://docs.rs/sonor)
+[![CI](https://github.com/commuted/sono-rs/workflows/CI/badge.svg)](https://github.com/commuted/sono-rs/actions)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 [![Rust Version](https://img.shields.io/badge/rust-1.70%2B-orange.svg)](https://www.rust-lang.org)
 
-High-performance audio synthesis library with Python bindings via PyO3.
+High-performance audio synthesis library with Python bindings via PyO3. The crate and the Python
+package are called `sonor`.
 
-This is a Rust port of the [sono](https://github.com/yourusername/sono) audio synthesis library, providing zero-cost abstractions for real-time audio generation with optional Python bindings.
+This is a Rust port of the [sono](https://github.com/commuted/sono) audio synthesis library, providing zero-cost abstractions for real-time audio generation with optional Python bindings.
 
 ## Features
 
@@ -18,100 +17,93 @@ This is a Rust port of the [sono](https://github.com/yourusername/sono) audio sy
 - 🎚️ **Filters**: Biquad filters (lowpass, highpass, bandpass, notch, peak, shelving)
 - 🎹 **Musical Abstractions**: Chords and Instruments with MIDI support
 - 🎼 **Sequencing**: Multi-channel event-based playback with sample-accurate timing
-- 📁 **I/O**: WAV file playback and device input support
+- 🎤 **Lyrics**: Word- and syllable-synchronized, with karaoke examples
+- 📁 **I/O**: WAV file playback with sample rate conversion
 - 🔬 **Analysis**: Psychoacoustic WAV-to-chord conversion
 - 🐍 **Python Bindings**: Full Python API via PyO3
 - ⚡ **High Performance**: Zero-cost abstractions, no GIL contention
 - 🎮 **Real-time Audio**: Optional cpal integration for live playback
 
+## Try it: karaoke
+
+```bash
+# A recording, with the word being sung highlighted
+cargo run --release --features realtime-audio --example karaoke_wav
+
+# Synthesized music, with highlighted lyrics at any tempo
+cargo run --release --features realtime-audio --example karaoke_synth -- --bpm 80
+```
+
+```text
+  Twinkle twinkle [lit]tle star
+  How I wonder what you are
+```
+
+Play your own song with `karaoke_wav -- song.wav song.lrc`. Without a sound card, add
+`-- --render out.wav` to write a file instead.
+
 ## Installation
 
-### Rust
+sonor is not published yet. The crate called `sonor` on crates.io is an unrelated project.
 
-Add to your `Cargo.toml`:
+**Rust:** refer to a copy of this repository in your `Cargo.toml`:
 
 ```toml
 [dependencies]
-sonor = "0.1"
-
-# For real-time audio output
-sonor = { version = "0.1", features = ["realtime-audio"] }
+sonor = { path = "../sono-rs" }
 ```
 
-### Python
-
-```bash
-pip install sonor
-```
-
-Or build from source:
+**Python** 3.10 or later:
 
 ```bash
 pip install maturin
-maturin develop
+maturin develop --release
 ```
 
 ## Quick Start
 
-### Rust
+```python
+import sonor as sl
+
+chord = sl.Chord().make_a_chord((4, "C", "m7"))
+chord.set_on()
+samples = [chord.sample() for _ in range(44100)]  # one second
+```
 
 ```rust
-use sonor::elements::SoundElement;
+use sonor::music::Chord;
+use sonor::protocol::AudioElement;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Create a 440Hz sine wave
-    let mut osc = SoundElement::new_rust(440.0, 44100, None, 0.0, 0.5)?;
-    osc.set_on_rust();
-    
-    // Generate one second of audio
-    let samples: Vec<f64> = (0..44100)
-        .map(|_| osc.sample_rust())
-        .collect();
-    
+    let mut chord = Chord::new();
+    chord.make_a_chord(4, "C", "m7", true)?;
+    chord.set_on();
+    let samples: Vec<f64> = (0..44100).map(|_| chord.sample()).collect(); // one second
+    assert_eq!(samples.len(), 44100);
     Ok(())
 }
 ```
 
-### Python
-
-```python
-import sonor
-
-# Create a sine wave oscillator
-osc = sonor.SoundElement(frequency=440.0, scale=0.5)
-osc.set_on()
-
-# Generate samples
-samples = [osc.sample() for _ in range(44100)]
-
-# Use advanced oscillators
-saw = sonor.SawtoothElement(frequency=220.0)
-saw.set_on()
-
-# Apply ADSR envelope
-env = sonor.ADSR(attack=0.01, decay=0.1, sustain=0.7, release=0.3)
-enveloped = sonor.EnvelopedElement(saw, env)
-enveloped.set_on()
-```
+**The [user guide](GUIDE.md) continues from here:** writing files, building sounds, sequencing,
+lyrics, recordings, realtime playback, and what to do when something sounds wrong.
 
 ## Examples
 
-### Real-time Audio Playback
+Run them with `cargo run --release --example NAME`. Those marked ▶ play through the sound card and
+need `--features realtime-audio`; the karaoke examples write a file without it.
 
-```bash
-# Play "Twinkle Twinkle Little Star"
-cargo run --example twinkle_star --features realtime-audio
-
-# Frequency sweep demonstration
-cargo run --example frequency_sweep_msgbus --features realtime-audio
-```
-
-### WAV File Generation
-
-```bash
-# Generate WAV file without system audio
-cargo run --example twinkle_star_wav
-```
+| Example | Shows |
+|---|---|
+| `karaoke_wav` ▶ | A recording with synchronized lyrics |
+| `karaoke_synth` ▶ | A synthesized song with synchronized lyrics |
+| `twinkle_star` ▶ | A melody in realtime |
+| `frequency_sweep_msgbus` ▶ | Changing an element while it plays |
+| `chord_progression` | Chords written to a file |
+| `new_features_demo` | Oscillators, envelopes, vibrato, filters, noise |
+| `sync_lyrics_and_controls` | Lyric and device control events |
+| `wav_to_chord` | Turning a recording into a chord |
+| `twinkle_star_wav` | A melody written to a file |
+| `test_fix_pop` | Measuring clicks at the start of a note |
 
 ## Architecture
 
@@ -120,13 +112,14 @@ The library uses a **composite tree architecture** where all audio elements impl
 ```rust
 pub trait AudioElement {
     fn sample(&mut self) -> f64;           // Generate next sample
-    fn sample_pluck(&mut self);            // Trigger pluck envelopes
+    fn sample_pluck(&mut self) -> f64;     // Trigger pluck envelopes
     fn set_on(&mut self);                  // Activate element
     fn set_off(&mut self);                 // Deactivate element
     fn set_scale(&mut self, scale: f64);   // Set amplitude
     fn get_scale(&self) -> f64;            // Get amplitude
-    fn get_type(&self) -> &'static str;    // Type identification
+    fn get_type(&self) -> String;          // Type identification
     fn get_name(&self) -> String;          // Instance name
+    // ... plus msg() and dump() for control and serialization
 }
 ```
 
@@ -136,40 +129,28 @@ This enables:
 - ✅ Zero-cost abstractions
 - ✅ Type-safe signal processing
 
-### Dual API Access
-
-**Hierarchical Access** (Direct Rust API):
-```rust
-let mut elem = SoundElement::new_rust(440.0, 44100, None, 0.0, 1.0)?;
-elem.set_on_rust();
-let sample = elem.sample_rust();
-```
-
-**Message Bus** (Instance-based control):
-```rust
-let mut commands = HashMap::new();
-commands.insert(elem.get_name(), "set_frequency:880.0".to_string());
-elem.msg(commands);
-```
+Elements can also be read and changed by name while they play, see
+[Saving, loading and remote control](GUIDE.md#saving-loading-and-remote-control).
 
 ## Performance
 
-Benchmarks show significant improvements over pure Python:
+Time per sample, and for analyzing a recording of 4 seconds:
 
-| Operation | Python (sono) | Rust (sonor) | Speedup |
-|-----------|---------------|--------------|---------|
-| Sample generation | ~2.5 µs | ~50 ns | **50x** |
-| Chord synthesis | ~15 µs | ~300 ns | **50x** |
-| WAV analysis | ~500 ms | ~10 ms | **50x** |
+| Operation | sono | sonor from Python | sonor from Rust |
+|---|---|---|---|
+| Sine wave | 135 ns | 92 ns | 9 ns |
+| Plucked 4-note chord | 1214 ns | 344 ns (3.5x) | 72 ns (17x) |
+| The same in a sequencer | 2169 ns | 713 ns (3x) | 139 ns (16x) |
+| `wav_to_chord` | 799 ms | 9.7 ms (82x) | |
 
-*Benchmarks run on AMD Ryzen 9 5950X, single-threaded*
+Measured on an AMD Ryzen 5 PRO 5650U, one thread. At 44100 Hz there are 22676 ns per sample.
+From Python, most of the time goes into calling `sample()` once per sample.
 
 ## Documentation
 
-- 📚 [API Documentation](https://docs.rs/sonor)
-- 🏗️ [Architecture Guide](AGENTS.md)
-- 🧪 [Test Hierarchy](TEST_HIERARCHY.md)
-- 📝 [Contributing Guide](CONTRIBUTING.md)
+- 📖 [User guide](GUIDE.md)
+- 🦀 Rust API: `cargo doc --open`
+- 📝 [Contributing](CONTRIBUTING.md), including how sonor is tested against sono
 - 📋 [Changelog](CHANGELOG.md)
 
 ## Development
@@ -192,15 +173,14 @@ cargo build --release --features realtime-audio
 # Build Python bindings
 maturin develop
 
-# Run tests
-cargo test --all-features
-pytest
+# Run tests (see CONTRIBUTING.md for the comparison with sono)
+cargo test --features realtime-audio
 ```
 
 ### Project Structure
 
 ```
-sonor/
+sono-rs/
 ├── src/
 │   ├── elements.rs       # Core audio elements
 │   ├── oscillators.rs    # Additional oscillators
@@ -211,6 +191,7 @@ sonor/
 │   ├── sequencer.rs      # Event sequencing
 │   ├── util.rs           # Utilities
 │   └── protocol.rs       # Trait definitions
+├── python/sonor/         # Python package
 ├── tests/                # Rust tests
 ├── examples/             # Example programs
 ├── .github/workflows/    # CI/CD pipelines
@@ -224,14 +205,14 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for gu
 ### Quick Contribution Checklist
 
 - [ ] Code follows Rust style guidelines (`cargo fmt`)
-- [ ] All tests pass (`cargo test --all-features`)
+- [ ] All tests pass (`cargo test --features realtime-audio`)
 - [ ] Clippy is happy (`cargo clippy -- -D warnings`)
 - [ ] Documentation is updated
 - [ ] Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)
 
 ## Related Projects
 
-- [sono](https://github.com/yourusername/sono) - Original Python implementation
+- [sono](https://github.com/commuted/sono) - Original Python implementation
 - [cpal](https://github.com/RustAudio/cpal) - Cross-platform audio I/O
 - [hound](https://github.com/ruuda/hound) - WAV encoding/decoding
 
@@ -241,7 +222,7 @@ This project is licensed under the BSD 3-Clause License - see the [LICENSE](LICE
 
 ## Acknowledgments
 
-- Based on the original [sono](https://github.com/yourusername/sono) library
+- Based on the original [sono](https://github.com/commuted/sono) library
 - Inspired by classic synthesis techniques and modern DSP practices
 - Built with [PyO3](https://github.com/PyO3/pyo3) for Python bindings
 
@@ -254,7 +235,7 @@ If you use sonor in academic work, please cite:
   title = {sonor: High-performance audio synthesis library},
   author = {sono contributors},
   year = {2024},
-  url = {https://github.com/yourusername/sonor}
+  url = {https://github.com/commuted/sono-rs}
 }
 ```
 

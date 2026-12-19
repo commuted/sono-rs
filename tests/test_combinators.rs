@@ -334,15 +334,22 @@ mod pluck_tests {
         let mut pluck = PluckRust::new_rust(Some(Box::new(elem)), None, 1.0, 5.0, 0.5, 44100);
         
         pluck.set_on_rust();
-        let first_trigger = pluck.sample_pluck_rust();
+        let peak = |pluck: &mut PluckRust| {
+            let samples = (0..1000).map(|_| pluck.sample_rust().abs());
+            samples.fold(0.0, f64::max)
+        };
+        pluck.sample_pluck_rust();
+        let first_trigger = peak(&mut pluck);
         
         // Generate some samples
-        for _ in 0..1000 {
+        for _ in 0..10000 {
             pluck.sample_rust();
         }
+        assert!(peak(&mut pluck) < 0.5 * first_trigger);
         
         // Retrigger
-        let second_trigger = pluck.sample_pluck_rust();
+        pluck.sample_pluck_rust();
+        let second_trigger = peak(&mut pluck);
         
         // Both triggers should have similar amplitude (within tolerance)
         assert!((first_trigger.abs() - second_trigger.abs()).abs() < 0.1, 

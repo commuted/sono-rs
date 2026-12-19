@@ -5,12 +5,16 @@
 //! 1. Without fix_pop - phases aligned, causes pop
 //! 2. With fix_pop - phases spread, no pop
 //!
+//! Chord and Pluck fade in and so start smoothly on their own. To show what
+//! fix_pop does by itself, the chord's element is played directly here, without
+//! either.
+//!
 //! Measures and compares:
 //! - Initial amplitude (should be near zero)
 //! - Initial derivative (rate of change, should be minimized)
 //! - Audible difference in WAV files
 
-use sonor::music::Chord;
+use sonor::music::{element_from_dump, Chord};
 use sonor::protocol::AudioElement;
 use sonor::util::Util;
 use std::error::Error;
@@ -47,25 +51,28 @@ fn measure_onset_characteristics(samples: &[f64], sample_rate: u32) -> Option<On
     })
 }
 
-fn create_chord_without_fix() -> Result<Chord, Box<dyn Error>> {
+/// The element of a chord, switched on.
+fn bare_element(chord: &Chord) -> Result<Box<dyn AudioElement>, Box<dyn Error>> {
+    let mut element = element_from_dump(&chord.dump_value()["a"])?;
+    element.set_on();
+    Ok(element)
+}
+
+fn create_chord_without_fix() -> Result<Box<dyn AudioElement>, Box<dyn Error>> {
     let mut chord = Chord::new();
-    chord.make_a_chord(4, "C", "major", true)?;
+    chord.make_a_chord(4, "C", "major", false)?;
     // Do NOT call fix_pop
-    chord.set_on();
-    chord.sample_pluck();
-    Ok(chord)
+    bare_element(&chord)
 }
 
-fn create_chord_with_fix() -> Result<Chord, Box<dyn Error>> {
+fn create_chord_with_fix() -> Result<Box<dyn AudioElement>, Box<dyn Error>> {
     let mut chord = Chord::new();
-    chord.make_a_chord(4, "C", "major", true)?;
+    chord.make_a_chord(4, "C", "major", false)?;
     Util::fix_pop(&mut chord)?; // Apply fix
-    chord.set_on();
-    chord.sample_pluck();
-    Ok(chord)
+    bare_element(&chord)
 }
 
-fn generate_samples(chord: &mut Chord, num_samples: usize) -> Vec<f64> {
+fn generate_samples(chord: &mut dyn AudioElement, num_samples: usize) -> Vec<f64> {
     (0..num_samples).map(|_| chord.sample()).collect()
 }
 
@@ -102,7 +109,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Test 1: Without fix_pop
     println!("1. Generating chord WITHOUT fix_pop...");
     let mut chord_no_fix = create_chord_without_fix()?;
-    let samples_no_fix = generate_samples(&mut chord_no_fix, num_samples);
+    let samples_no_fix = generate_samples(chord_no_fix.as_mut(), num_samples);
     let metrics_no_fix = measure_onset_characteristics(&samples_no_fix, sample_rate)
         .ok_or("Failed to measure onset characteristics")?;
 
@@ -123,7 +130,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Test 2: With fix_pop
     println!("2. Generating chord WITH fix_pop...");
     let mut chord_with_fix = create_chord_with_fix()?;
-    let samples_with_fix = generate_samples(&mut chord_with_fix, num_samples);
+    let samples_with_fix = generate_samples(chord_with_fix.as_mut(), num_samples);
     let metrics_with_fix = measure_onset_characteristics(&samples_with_fix, sample_rate)
         .ok_or("Failed to measure onset characteristics")?;
 
@@ -145,10 +152,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("3. Improvement Analysis:");
     println!();
 
-    let amp_improvement = (1.0
-        - metrics_with_fix.initial_amplitude
-            / metrics_no_fix.initial_amplitude.max(1e-10))
-        * 100.0;
     let deriv_improvement = (1.0
         - metrics_with_fix.initial_derivative
             / metrics_no_fix.initial_derivative.max(1e-10))
@@ -157,7 +160,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         - metrics_with_fix.max_derivative / metrics_no_fix.max_derivative.max(1e-10))
         * 100.0;
 
-    println!("   Initial amplitude reduction: {:.1}%", amp_improvement);
     println!(
         "   Initial derivative reduction: {:.1}%",
         deriv_improvement
@@ -181,10 +183,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("VERDICT:");
     println!("{}", "=".repeat(60));
 
-    if metrics_with_fix.initial_amplitude < metrics_no_fix.initial_amplitude * 0.5 {
-        println!("✓ Initial amplitude significantly reduced");
+    if metrics_with_fix.initial_amplitude < 1e-9 {
+        println!("✓ Starts at zero");
     } else {
-        println!("✗ Initial amplitude not significantly reduced");
+        println!("✗ Does not start at zero");
     }
 
     if metrics_with_fix.initial_derivative < metrics_no_fix.initial_derivative * 0.5 {
