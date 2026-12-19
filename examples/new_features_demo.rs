@@ -51,7 +51,7 @@ fn write_wav(filename: &str, samples: &[f64], sample_rate: u32) -> Result<(), Bo
     let mut writer = hound::WavWriter::create(filename, spec)?;
 
     for &sample in samples {
-        let clamped = sample.max(-1.0).min(1.0);
+        let clamped = sample.clamp(-1.0, 1.0);
         let amplitude = (clamped * i16::MAX as f64) as i16;
         writer.write_sample(amplitude)?;
     }
@@ -215,7 +215,7 @@ fn demo_noise_percussion() -> Result<(), Box<dyn Error>> {
     let mut samples = Vec::new();
 
     // Create 4 hits
-    let hit_times = vec![0.0, 0.5, 1.0, 1.5];
+    let hit_times = [0.0, 0.5, 1.0, 1.5];
     let mut current_hit = 0;
 
     for i in 0..(duration * sample_rate as f64) as usize {

@@ -87,7 +87,7 @@ fn write_wav(filename: &str, samples: &[f64], sample_rate: u32) -> Result<(), Bo
     let mut writer = hound::WavWriter::create(filename, spec)?;
 
     for &sample in samples {
-        let clamped = sample.max(-1.0).min(1.0);
+        let clamped = sample.clamp(-1.0, 1.0);
         let amplitude = (clamped * i16::MAX as f64) as i16;
         writer.write_sample(amplitude)?;
     }
@@ -153,21 +153,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!();
 
     let deriv_improvement = (1.0
-        - metrics_with_fix.initial_derivative
-            / metrics_no_fix.initial_derivative.max(1e-10))
+        - metrics_with_fix.initial_derivative / metrics_no_fix.initial_derivative.max(1e-10))
         * 100.0;
-    let max_deriv_improvement = (1.0
-        - metrics_with_fix.max_derivative / metrics_no_fix.max_derivative.max(1e-10))
-        * 100.0;
+    let max_deriv_improvement =
+        (1.0 - metrics_with_fix.max_derivative / metrics_no_fix.max_derivative.max(1e-10)) * 100.0;
 
-    println!(
-        "   Initial derivative reduction: {:.1}%",
-        deriv_improvement
-    );
-    println!(
-        "   Max derivative reduction: {:.1}%",
-        max_deriv_improvement
-    );
+    println!("   Initial derivative reduction: {:.1}%", deriv_improvement);
+    println!("   Max derivative reduction: {:.1}%", max_deriv_improvement);
     println!();
 
     // Write WAV files for audible comparison

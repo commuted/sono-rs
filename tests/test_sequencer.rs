@@ -2,8 +2,7 @@
 //!
 //! Ported from sono/tests/test_sequencer.py
 
-use sonor::sequencer::{Event, Channel, Sequencer, DuplicateAmChordError};
-use sonor::music::Chord;
+use sonor::sequencer::{Channel, Event, Sequencer};
 
 // ============================================================================
 // Event Tests
@@ -204,11 +203,11 @@ mod test_channel_add_event {
         let event1 = Event::new_rust(100, None).unwrap();
         let event2 = Event::new_rust(0, None).unwrap();
         let event3 = Event::new_rust(50, None).unwrap();
-        
+
         channel.add_event_rust(event1).unwrap();
         channel.add_event_rust(event2).unwrap();
         channel.add_event_rust(event3).unwrap();
-        
+
         let ptimes = channel.get_ptime_list_rust();
         assert_eq!(ptimes, vec![0, 50, 100]);
     }
@@ -224,14 +223,14 @@ mod test_channel_get_events {
         let event1 = Event::new_rust(0, Some("event1".to_string())).unwrap();
         let event2 = Event::new_rust(0, Some("event2".to_string())).unwrap();
         let event3 = Event::new_rust(100, Some("event3".to_string())).unwrap();
-        
+
         channel.add_event_rust(event1).unwrap();
         channel.add_event_rust(event2).unwrap();
         channel.add_event_rust(event3).unwrap();
-        
+
         let events_at_0 = channel.get_events_rust(0);
         assert_eq!(events_at_0.len(), 2);
-        
+
         let events_at_100 = channel.get_events_rust(100);
         assert_eq!(events_at_100.len(), 1);
     }
@@ -241,7 +240,7 @@ mod test_channel_get_events {
         let mut channel = Channel::new_rust(None);
         let event = Event::new_rust(0, None).unwrap();
         channel.add_event_rust(event).unwrap();
-        
+
         let events = channel.get_events_rust(100);
         assert_eq!(events.len(), 0);
     }
@@ -256,7 +255,7 @@ mod test_channel_next_event {
         let mut channel = Channel::new_rust(None);
         let event = Event::new_rust(100, None).unwrap();
         channel.add_event_rust(event).unwrap();
-        
+
         assert_eq!(channel.next_event_rust(100), Some(100));
     }
 
@@ -265,7 +264,7 @@ mod test_channel_next_event {
         let mut channel = Channel::new_rust(None);
         let event = Event::new_rust(100, None).unwrap();
         channel.add_event_rust(event).unwrap();
-        
+
         assert_eq!(channel.next_event_rust(50), Some(100));
     }
 
@@ -274,7 +273,7 @@ mod test_channel_next_event {
         let mut channel = Channel::new_rust(None);
         let event = Event::new_rust(100, None).unwrap();
         channel.add_event_rust(event).unwrap();
-        
+
         assert_eq!(channel.next_event_rust(200), None);
     }
 }
@@ -286,10 +285,16 @@ mod test_channel_get_ptime_list {
     #[test]
     fn test_get_ptime_list_sorted() {
         let mut channel = Channel::new_rust(None);
-        channel.add_event_rust(Event::new_rust(100, None).unwrap()).unwrap();
-        channel.add_event_rust(Event::new_rust(0, None).unwrap()).unwrap();
-        channel.add_event_rust(Event::new_rust(50, None).unwrap()).unwrap();
-        
+        channel
+            .add_event_rust(Event::new_rust(100, None).unwrap())
+            .unwrap();
+        channel
+            .add_event_rust(Event::new_rust(0, None).unwrap())
+            .unwrap();
+        channel
+            .add_event_rust(Event::new_rust(50, None).unwrap())
+            .unwrap();
+
         let ptimes = channel.get_ptime_list_rust();
         assert_eq!(ptimes, vec![0, 50, 100]);
     }
@@ -297,10 +302,16 @@ mod test_channel_get_ptime_list {
     #[test]
     fn test_get_ptime_list_unique() {
         let mut channel = Channel::new_rust(None);
-        channel.add_event_rust(Event::new_rust(0, Some("e1".to_string())).unwrap()).unwrap();
-        channel.add_event_rust(Event::new_rust(0, Some("e2".to_string())).unwrap()).unwrap();
-        channel.add_event_rust(Event::new_rust(100, None).unwrap()).unwrap();
-        
+        channel
+            .add_event_rust(Event::new_rust(0, Some("e1".to_string())).unwrap())
+            .unwrap();
+        channel
+            .add_event_rust(Event::new_rust(0, Some("e2".to_string())).unwrap())
+            .unwrap();
+        channel
+            .add_event_rust(Event::new_rust(100, None).unwrap())
+            .unwrap();
+
         let ptimes = channel.get_ptime_list_rust();
         assert_eq!(ptimes, vec![0, 100]);
     }

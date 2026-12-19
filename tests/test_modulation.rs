@@ -1,8 +1,7 @@
+use sonor::elements::SoundElement;
 /// Unit tests for modulation elements using direct Rust API
 /// Tests for LFO, ADSR, FrequencyModulation, and EnvelopedElement
-
-use sonor::modulation::{LFO, ADSR, FrequencyModulation, EnvelopedElement};
-use sonor::elements::SoundElement;
+use sonor::modulation::{EnvelopedElement, FrequencyModulation, ADSR, LFO};
 use sonor::protocol::AudioElement;
 
 // ============================================================================
@@ -12,17 +11,15 @@ use sonor::protocol::AudioElement;
 /// Minimal audio element that always emits a constant value
 struct ConstantSource {
     value: f64,
-    frequency: f64,
     name: String,
     scale: f64,
     on: bool,
 }
 
 impl ConstantSource {
-    fn new(value: f64, frequency: f64) -> Self {
+    fn new(value: f64, _frequency: f64) -> Self {
         ConstantSource {
             value,
-            frequency,
             name: format!("ConstantSource_{}", rand::random::<u64>()),
             scale: 1.0,
             on: false,
@@ -32,7 +29,11 @@ impl ConstantSource {
 
 impl AudioElement for ConstantSource {
     fn sample(&mut self) -> f64 {
-        if self.on { self.value } else { 0.0 }
+        if self.on {
+            self.value
+        } else {
+            0.0
+        }
     }
 
     fn sample_pluck(&mut self) -> f64 {
@@ -63,7 +64,10 @@ impl AudioElement for ConstantSource {
         self.name.clone()
     }
 
-    fn msg(&mut self, _msg: std::collections::HashMap<String, std::collections::HashMap<String, Vec<f64>>>) -> std::collections::HashMap<String, String> {
+    fn msg(
+        &mut self,
+        _msg: std::collections::HashMap<String, std::collections::HashMap<String, Vec<f64>>>,
+    ) -> std::collections::HashMap<String, String> {
         std::collections::HashMap::new()
     }
 
@@ -148,13 +152,13 @@ mod lfo_tests {
     fn test_lfo_sine_oscillates() {
         let mut lfo = LFO::new_rust(5.0, 10.0, "sine", 44100, None).unwrap();
         lfo.set_on_rust();
-        
+
         let mut samples = Vec::new();
         // One full cycle at 5 Hz
         for _ in 0..8820 {
             samples.push(lfo.sample_rust());
         }
-        
+
         // Should have both positive and negative values
         let has_positive = samples.iter().any(|&s| s > 5.0);
         let has_negative = samples.iter().any(|&s| s < -5.0);
@@ -165,10 +169,10 @@ mod lfo_tests {
     fn test_lfo_range_bounded_by_depth() {
         let mut lfo = LFO::new_rust(5.0, 10.0, "sine", 44100, None).unwrap();
         lfo.set_on_rust();
-        
+
         for _ in 0..1000 {
             let sample = lfo.sample_rust();
-            assert!(sample >= -10.0 && sample <= 10.0);
+            assert!((-10.0..=10.0).contains(&sample));
         }
     }
 
@@ -253,21 +257,21 @@ mod adsr_tests {
     fn test_adsr_attack_phase_ramps_up() {
         let mut adsr = ADSR::new_rust(0.1, 0.1, 0.7, 0.3, 44100, None).unwrap();
         adsr.set_on_rust();
-        
+
         let mut samples = Vec::new();
         // Sample during attack phase (0.1 seconds = 4410 samples at 44.1kHz)
         for _ in 0..4410 {
             samples.push(adsr.sample_rust());
         }
-        
+
         // Should generally increase during attack
         let mut increasing_count = 0;
         for i in 1..samples.len() {
-            if samples[i] > samples[i-1] {
+            if samples[i] > samples[i - 1] {
                 increasing_count += 1;
             }
         }
-        
+
         // Most samples should be increasing
         assert!(increasing_count > 4000);
     }
@@ -276,12 +280,12 @@ mod adsr_tests {
     fn test_adsr_reaches_peak_after_attack() {
         let mut adsr = ADSR::new_rust(0.01, 0.1, 0.7, 0.3, 44100, None).unwrap();
         adsr.set_on_rust();
-        
+
         // Sample through attack phase (0.01 seconds = 441 samples)
         for _ in 0..441 {
             adsr.sample_rust();
         }
-        
+
         // Should be near peak (1.0)
         let sample = adsr.sample_rust();
         assert!(sample > 0.9);
@@ -291,18 +295,18 @@ mod adsr_tests {
     fn test_adsr_sustain_phase_stable() {
         let mut adsr = ADSR::new_rust(0.01, 0.01, 0.7, 0.3, 44100, None).unwrap();
         adsr.set_on_rust();
-        
+
         // Skip attack and decay (0.02 seconds = 882 samples)
         for _ in 0..882 {
             adsr.sample_rust();
         }
-        
+
         // Sample during sustain
         let mut sustain_samples = Vec::new();
         for _ in 0..1000 {
             sustain_samples.push(adsr.sample_rust());
         }
-        
+
         // All sustain samples should be close to sustain level (0.7)
         for sample in sustain_samples {
             assert!((sample - 0.7).abs() < 0.1);
@@ -313,28 +317,28 @@ mod adsr_tests {
     fn test_adsr_release_phase_ramps_down() {
         let mut adsr = ADSR::new_rust(0.01, 0.01, 0.7, 0.1, 44100, None).unwrap();
         adsr.set_on_rust();
-        
+
         // Skip to sustain
         for _ in 0..1000 {
             adsr.sample_rust();
         }
-        
+
         // Trigger release
         adsr.set_off_rust();
-        
+
         let mut samples = Vec::new();
         for _ in 0..4410 {
             samples.push(adsr.sample_rust());
         }
-        
+
         // Should generally decrease during release
         let mut decreasing_count = 0;
         for i in 1..samples.len() {
-            if samples[i] < samples[i-1] {
+            if samples[i] < samples[i - 1] {
                 decreasing_count += 1;
             }
         }
-        
+
         // Most samples should be decreasing
         assert!(decreasing_count > 4000);
     }
@@ -380,25 +384,17 @@ mod fm_tests {
     fn test_fm_creation() {
         let carrier = SoundElement::new_rust(440.0, 44100, None, 0.0, 1.0).unwrap();
         let modulator = LFO::new_rust(5.0, 10.0, "sine", 44100, None).unwrap();
-        
-        let _fm = FrequencyModulation::new_rust(
-            Box::new(carrier),
-            Box::new(modulator),
-            None
-        );
+
+        let _fm = FrequencyModulation::new_rust(Box::new(carrier), Box::new(modulator), None);
     }
 
     #[test]
     fn test_fm_inactive_returns_zero() {
         let carrier = SoundElement::new_rust(440.0, 44100, None, 0.0, 1.0).unwrap();
         let modulator = LFO::new_rust(5.0, 10.0, "sine", 44100, None).unwrap();
-        
-        let mut fm = FrequencyModulation::new_rust(
-            Box::new(carrier),
-            Box::new(modulator),
-            None
-        );
-        
+
+        let mut fm = FrequencyModulation::new_rust(Box::new(carrier), Box::new(modulator), None);
+
         assert_eq!(fm.sample_rust(), 0.0);
     }
 
@@ -406,19 +402,15 @@ mod fm_tests {
     fn test_fm_modulates_frequency() {
         let carrier = SoundElement::new_rust(440.0, 44100, None, 0.0, 1.0).unwrap();
         let modulator = LFO::new_rust(5.0, 10.0, "sine", 44100, None).unwrap();
-        
-        let mut fm = FrequencyModulation::new_rust(
-            Box::new(carrier),
-            Box::new(modulator),
-            None
-        );
-        
+
+        let mut fm = FrequencyModulation::new_rust(Box::new(carrier), Box::new(modulator), None);
+
         fm.set_on_rust();
-        
+
         // Generate samples - should not panic
         for _ in 0..1000 {
             let sample = fm.sample_rust();
-            assert!(sample >= -1.0 && sample <= 1.0);
+            assert!((-1.0..=1.0).contains(&sample));
         }
     }
 
@@ -428,19 +420,11 @@ mod fm_tests {
         let modulator1 = LFO::new_rust(5.0, 10.0, "sine", 44100, None).unwrap();
         let carrier2 = SoundElement::new_rust(440.0, 44100, None, 0.0, 1.0).unwrap();
         let modulator2 = LFO::new_rust(5.0, 10.0, "sine", 44100, None).unwrap();
-        
-        let fm1 = FrequencyModulation::new_rust(
-            Box::new(carrier1),
-            Box::new(modulator1),
-            None
-        );
-        
-        let fm2 = FrequencyModulation::new_rust(
-            Box::new(carrier2),
-            Box::new(modulator2),
-            None
-        );
-        
+
+        let fm1 = FrequencyModulation::new_rust(Box::new(carrier1), Box::new(modulator1), None);
+
+        let fm2 = FrequencyModulation::new_rust(Box::new(carrier2), Box::new(modulator2), None);
+
         assert_ne!(fm1.get_name(), fm2.get_name());
     }
 }
@@ -457,25 +441,17 @@ mod enveloped_element_tests {
     fn test_enveloped_creation() {
         let source = ConstantSource::new(1.0, 440.0);
         let envelope = ADSR::new_rust(0.01, 0.1, 0.7, 0.3, 44100, None).unwrap();
-        
-        let _env_elem = EnvelopedElement::new_rust(
-            Box::new(source),
-            Box::new(envelope),
-            None
-        );
+
+        let _env_elem = EnvelopedElement::new_rust(Box::new(source), Box::new(envelope), None);
     }
 
     #[test]
     fn test_enveloped_inactive_returns_zero() {
         let source = ConstantSource::new(1.0, 440.0);
         let envelope = ADSR::new_rust(0.01, 0.1, 0.7, 0.3, 44100, None).unwrap();
-        
-        let mut env_elem = EnvelopedElement::new_rust(
-            Box::new(source),
-            Box::new(envelope),
-            None
-        );
-        
+
+        let mut env_elem = EnvelopedElement::new_rust(Box::new(source), Box::new(envelope), None);
+
         assert_eq!(env_elem.sample_rust(), 0.0);
     }
 
@@ -483,15 +459,11 @@ mod enveloped_element_tests {
     fn test_enveloped_applies_envelope() {
         let source = ConstantSource::new(1.0, 440.0);
         let envelope = ADSR::new_rust(0.01, 0.1, 0.7, 0.3, 44100, None).unwrap();
-        
-        let mut env_elem = EnvelopedElement::new_rust(
-            Box::new(source),
-            Box::new(envelope),
-            None
-        );
-        
+
+        let mut env_elem = EnvelopedElement::new_rust(Box::new(source), Box::new(envelope), None);
+
         env_elem.set_on_rust();
-        
+
         // During attack, output should be less than source value
         let sample = env_elem.sample_rust();
         assert!(sample < 1.0);
@@ -502,20 +474,16 @@ mod enveloped_element_tests {
     fn test_enveloped_reaches_sustain() {
         let source = ConstantSource::new(1.0, 440.0);
         let envelope = ADSR::new_rust(0.01, 0.01, 0.7, 0.3, 44100, None).unwrap();
-        
-        let mut env_elem = EnvelopedElement::new_rust(
-            Box::new(source),
-            Box::new(envelope),
-            None
-        );
-        
+
+        let mut env_elem = EnvelopedElement::new_rust(Box::new(source), Box::new(envelope), None);
+
         env_elem.set_on_rust();
-        
+
         // Skip attack and decay
         for _ in 0..1000 {
             env_elem.sample_rust();
         }
-        
+
         // Should be at sustain level (0.7 * 1.0 = 0.7)
         let sample = env_elem.sample_rust();
         assert!((sample - 0.7).abs() < 0.1);
@@ -525,33 +493,29 @@ mod enveloped_element_tests {
     fn test_enveloped_release_phase() {
         let source = ConstantSource::new(1.0, 440.0);
         let envelope = ADSR::new_rust(0.01, 0.01, 0.7, 0.1, 44100, None).unwrap();
-        
-        let mut env_elem = EnvelopedElement::new_rust(
-            Box::new(source),
-            Box::new(envelope),
-            None
-        );
-        
+
+        let mut env_elem = EnvelopedElement::new_rust(Box::new(source), Box::new(envelope), None);
+
         env_elem.set_on_rust();
-        
+
         // Skip to sustain
         for _ in 0..1000 {
             env_elem.sample_rust();
         }
-        
+
         // Trigger release
         env_elem.set_off_rust();
-        
+
         // Sample during release
         let mut samples = Vec::new();
         for _ in 0..1000 {
             samples.push(env_elem.sample_rust());
         }
-        
+
         // Should generally decrease
         let first_half_avg: f64 = samples[0..500].iter().sum::<f64>() / 500.0;
         let second_half_avg: f64 = samples[500..1000].iter().sum::<f64>() / 500.0;
-        
+
         assert!(second_half_avg < first_half_avg);
     }
 
@@ -561,19 +525,11 @@ mod enveloped_element_tests {
         let envelope1 = ADSR::new_rust(0.01, 0.1, 0.7, 0.3, 44100, None).unwrap();
         let source2 = ConstantSource::new(1.0, 440.0);
         let envelope2 = ADSR::new_rust(0.01, 0.1, 0.7, 0.3, 44100, None).unwrap();
-        
-        let env1 = EnvelopedElement::new_rust(
-            Box::new(source1),
-            Box::new(envelope1),
-            None
-        );
-        
-        let env2 = EnvelopedElement::new_rust(
-            Box::new(source2),
-            Box::new(envelope2),
-            None
-        );
-        
+
+        let env1 = EnvelopedElement::new_rust(Box::new(source1), Box::new(envelope1), None);
+
+        let env2 = EnvelopedElement::new_rust(Box::new(source2), Box::new(envelope2), None);
+
         assert_ne!(env1.get_name(), env2.get_name());
     }
 }

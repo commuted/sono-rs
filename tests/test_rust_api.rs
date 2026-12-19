@@ -1,6 +1,5 @@
 /// Comprehensive unit tests using direct Rust API (hierarchical access)
 /// These tests use the *_rust() methods to test without PyO3 dependencies
-
 use sonor::elements::SoundElement;
 use std::f64::consts::PI;
 
@@ -133,12 +132,12 @@ mod sound_element_tests {
     fn test_sample_phase_progression() {
         let mut elem = SoundElement::new_rust(440.0, 44100, None, 0.0, 1.0).unwrap();
         elem.set_on_rust();
-        
+
         let sample1 = elem.sample_rust();
         let phase1 = elem.get_phase();
         let sample2 = elem.sample_rust();
         let phase2 = elem.get_phase();
-        
+
         // Phase should advance
         assert!(phase2 > phase1);
         // Samples should be different
@@ -169,14 +168,14 @@ mod sound_element_tests {
         let sample_rate = 44100;
         let mut elem = SoundElement::new_rust(freq, sample_rate, None, 0.0, 1.0).unwrap();
         elem.set_on_rust();
-        
+
         // Generate one full period
         let samples_per_period = (sample_rate as f64 / freq) as usize;
         let mut samples = Vec::new();
         for _ in 0..samples_per_period {
             samples.push(elem.sample_rust());
         }
-        
+
         // After one period, phase should be close to 2π
         let expected_phase = 2.0 * PI;
         assert!((elem.get_phase() - expected_phase).abs() < 0.1);
@@ -186,26 +185,26 @@ mod sound_element_tests {
     fn test_sample_wraps_at_2pi() {
         let mut elem = SoundElement::new_rust(440.0, 44100, None, 0.0, 1.0).unwrap();
         elem.set_on_rust();
-        
+
         // Generate many samples to ensure phase wraps
         for _ in 0..44100 {
             elem.sample_rust();
         }
-        
+
         // Phase should be wrapped to [0, 2π)
         let phase = elem.get_phase();
-        assert!(phase >= 0.0 && phase < 2.0 * PI);
+        assert!((0.0..2.0 * PI).contains(&phase));
     }
 
     #[test]
     fn test_sample_range() {
         let mut elem = SoundElement::new_rust(440.0, 44100, None, 0.0, 1.0).unwrap();
         elem.set_on_rust();
-        
+
         // Generate samples and verify range
         for _ in 0..1000 {
             let sample = elem.sample_rust();
-            assert!(sample >= -1.0 && sample <= 1.0);
+            assert!((-1.0..=1.0).contains(&sample));
         }
     }
 
@@ -236,14 +235,14 @@ mod sound_element_tests {
         let mut elem = SoundElement::new_rust(440.0, 44100, None, 0.0, 1.0).unwrap();
         elem.set_on_rust();
         elem.set_off_rust();
-        
+
         // Generate samples until settled_off
         let mut count = 0;
         while !elem.is_settled_off() && count < 1000 {
             elem.sample_rust();
             count += 1;
         }
-        
+
         // Should eventually settle off
         assert!(elem.is_settled_off());
         assert!(!elem.is_on());
@@ -289,7 +288,7 @@ mod sound_element_tests {
         let freq1 = SoundElement::midi_note_to_freq(69);
         let freq2 = SoundElement::midi_note_to_freq(70);
         assert!(freq2 > freq1);
-        
+
         // Semitone ratio should be 2^(1/12)
         let ratio = freq2 / freq1;
         let expected_ratio = 2.0_f64.powf(1.0 / 12.0);
@@ -318,13 +317,13 @@ mod sound_element_tests {
     fn test_scale_affects_output() {
         let mut elem1 = SoundElement::new_rust(440.0, 44100, None, PI / 2.0, 1.0).unwrap();
         let mut elem2 = SoundElement::new_rust(440.0, 44100, None, PI / 2.0, 0.5).unwrap();
-        
+
         elem1.set_on_rust();
         elem2.set_on_rust();
-        
+
         let sample1 = elem1.sample_rust();
         let sample2 = elem2.sample_rust();
-        
+
         // sample2 should be half of sample1
         assert!((sample2 - sample1 * 0.5).abs() < 1e-10);
     }
@@ -354,19 +353,19 @@ mod sound_element_tests {
     fn test_generate_one_second_audio() {
         let mut elem = SoundElement::new_rust(440.0, 44100, None, 0.0, 1.0).unwrap();
         elem.set_on_rust();
-        
+
         let mut samples = Vec::new();
         for _ in 0..44100 {
             samples.push(elem.sample_rust());
         }
-        
+
         assert_eq!(samples.len(), 44100);
-        
+
         // Verify all samples are in valid range
         for sample in &samples {
-            assert!(sample >= &-1.0 && sample <= &1.0);
+            assert!((&-1.0..=&1.0).contains(&sample));
         }
-        
+
         // Verify we have both positive and negative samples (sine wave)
         let has_positive = samples.iter().any(|&s| s > 0.5);
         let has_negative = samples.iter().any(|&s| s < -0.5);
@@ -377,20 +376,20 @@ mod sound_element_tests {
     fn test_frequency_change_during_playback() {
         let mut elem = SoundElement::new_rust(440.0, 44100, None, 0.0, 1.0).unwrap();
         elem.set_on_rust();
-        
+
         // Generate some samples at 440 Hz
         for _ in 0..1000 {
             elem.sample_rust();
         }
-        
+
         // Change frequency
         elem.set_frequency(880.0).unwrap();
-        
+
         // Generate more samples at 880 Hz
         for _ in 0..1000 {
             elem.sample_rust();
         }
-        
+
         // Should complete without panic
         assert_eq!(elem.get_frequency(), 880.0);
     }
@@ -399,23 +398,23 @@ mod sound_element_tests {
     fn test_multiple_elements_independent() {
         let mut elem1 = SoundElement::new_rust(440.0, 44100, None, 0.0, 1.0).unwrap();
         let mut elem2 = SoundElement::new_rust(880.0, 44100, None, 0.0, 1.0).unwrap();
-        
+
         elem1.set_on_rust();
         elem2.set_on_rust();
-        
+
         // Generate samples from both
         let _sample1 = elem1.sample_rust();
         let _sample2 = elem2.sample_rust();
-        
+
         // They should be independent
         assert_ne!(elem1.get_phase(), elem2.get_phase());
-        
+
         // Generate more samples
         for _ in 0..100 {
             elem1.sample_rust();
             elem2.sample_rust();
         }
-        
+
         // Phases should still be different
         assert_ne!(elem1.get_phase(), elem2.get_phase());
     }

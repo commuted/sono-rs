@@ -22,10 +22,10 @@ fn create_chord_progression() -> Result<Vec<Chord>, Box<dyn Error>> {
     // Define the chord progression: C - G - Am - F
     // Each tuple is (octave, root_note, chord_type)
     let progression = vec![
-        (4, "C", "major"),  // I   - C major
-        (4, "G", "major"),  // V   - G major
-        (4, "A", "minor"),  // vi  - A minor
-        (4, "F", "major"),  // IV  - F major
+        (4, "C", "major"), // I   - C major
+        (4, "G", "major"), // V   - G major
+        (4, "A", "minor"), // vi  - A minor
+        (4, "F", "major"), // IV  - F major
     ];
 
     let mut chords = Vec::new();
@@ -33,21 +33,17 @@ fn create_chord_progression() -> Result<Vec<Chord>, Box<dyn Error>> {
     for (octave, root, quality) in progression {
         let mut chord = Chord::new();
         chord.make_a_chord(octave, root, quality, true)?; // pluck=true
-        
+
         // Fix pop by spreading phases and adjusting for zero start
         Util::fix_pop(&mut chord)?;
-        
+
         chords.push(chord);
     }
 
     Ok(chords)
 }
 
-fn generate_samples(
-    chords: &mut [Chord],
-    sample_rate: u32,
-    chord_duration_sec: f64,
-) -> Vec<f64> {
+fn generate_samples(chords: &mut [Chord], sample_rate: u32, chord_duration_sec: f64) -> Vec<f64> {
     let samples_per_chord = (sample_rate as f64 * chord_duration_sec) as usize;
     let mut all_samples = Vec::new();
 
@@ -73,10 +69,7 @@ fn normalize_samples(samples: &[f64]) -> Vec<f64> {
         return samples.to_vec();
     }
 
-    let max_val = samples
-        .iter()
-        .map(|s| s.abs())
-        .fold(0.0f64, f64::max);
+    let max_val = samples.iter().map(|s| s.abs()).fold(0.0f64, f64::max);
 
     if max_val == 0.0 {
         return samples.to_vec();
@@ -87,11 +80,7 @@ fn normalize_samples(samples: &[f64]) -> Vec<f64> {
     samples.iter().map(|s| s * scale).collect()
 }
 
-fn write_wav(
-    filename: &str,
-    samples: &[f64],
-    sample_rate: u32,
-) -> Result<(), Box<dyn Error>> {
+fn write_wav(filename: &str, samples: &[f64], sample_rate: u32) -> Result<(), Box<dyn Error>> {
     let spec = hound::WavSpec {
         channels: 1,
         sample_rate,

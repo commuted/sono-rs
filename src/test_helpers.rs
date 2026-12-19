@@ -69,7 +69,7 @@ pub fn parse_string(response: &HashMap<String, String>, key: &str) -> Result<Str
     response
         .get(key)
         .ok_or_else(|| format!("Key '{}' not found in response", key))
-        .map(|s| s.clone())
+        .cloned()
 }
 
 #[cfg(test)]
@@ -145,7 +145,7 @@ mod tests {
         response.insert("value".to_string(), "true".to_string());
         let result = parse_bool(&response, "value");
         assert!(result.is_ok());
-        assert_eq!(result.unwrap(), true);
+        assert!(result.unwrap());
     }
 
     #[test]

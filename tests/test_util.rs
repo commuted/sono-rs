@@ -1,12 +1,11 @@
+use sonor::music::Chord;
+use sonor::protocol::AudioElement;
 /// Unit tests for utility functions using direct Rust API
 /// Tests for phase alignment utilities (fix_pop, spread_phases, adjust_phases_for_zero_start)
 ///
 /// Psychoacoustic analysis and WAV-to-chord conversion are covered by
 /// test_wav_analysis.rs.
-
 use sonor::util::Util;
-use sonor::music::Chord;
-use sonor::protocol::AudioElement;
 use std::f64::consts::PI;
 
 // ============================================================================
@@ -56,7 +55,7 @@ mod spread_phases_tests {
         for n in 1..20 {
             let phases = Util::spread_phases(n);
             assert_eq!(phases.len(), n);
-            
+
             // All phases should be in [0, 2π)
             for phase in &phases {
                 assert!(*phase >= 0.0 && *phase < 2.0 * PI);
@@ -69,10 +68,10 @@ mod spread_phases_tests {
         let n = 8;
         let phases = Util::spread_phases(n);
         let expected_spacing = 2.0 * PI / n as f64;
-        
-        for i in 0..n {
+
+        for (i, phase) in phases.iter().enumerate() {
             let expected = i as f64 * expected_spacing;
-            assert!((phases[i] - expected).abs() < 1e-10);
+            assert!((phase - expected).abs() < 1e-10);
         }
     }
 }
@@ -97,7 +96,7 @@ mod adjust_phases_tests {
     fn test_adjust_phases_two_opposite() {
         let mut phases = vec![0.0, PI];
         Util::adjust_phases_for_zero_start(&mut phases).unwrap();
-        
+
         // sin(0) + sin(π) = 0 + 0 = 0, already at zero
         // Phases might be adjusted slightly but sum should be near zero
         let sum = phases.iter().map(|p| p.sin()).sum::<f64>();
@@ -108,12 +107,16 @@ mod adjust_phases_tests {
     fn test_adjust_phases_achieves_zero_sum() {
         // Start with phases that don't sum to zero
         let mut phases = vec![0.0, PI / 4.0, PI / 2.0];
-        
+
         Util::adjust_phases_for_zero_start(&mut phases).unwrap();
-        
+
         // After adjustment, sum of sin(phase) should be near zero
         let sum = phases.iter().map(|p| p.sin()).sum::<f64>();
-        assert!(sum.abs() < 1e-6, "Sum of sin(phases) = {}, expected ~0", sum);
+        assert!(
+            sum.abs() < 1e-6,
+            "Sum of sin(phases) = {}, expected ~0",
+            sum
+        );
     }
 
     #[test]
@@ -121,9 +124,9 @@ mod adjust_phases_tests {
         for n in 1..10 {
             let mut phases = Util::spread_phases(n);
             let original_len = phases.len();
-            
+
             Util::adjust_phases_for_zero_start(&mut phases).unwrap();
-            
+
             assert_eq!(phases.len(), original_len);
         }
     }
@@ -131,12 +134,16 @@ mod adjust_phases_tests {
     #[test]
     fn test_adjust_phases_range_bounded() {
         let mut phases = vec![0.0, PI / 3.0, 2.0 * PI / 3.0, PI];
-        
+
         Util::adjust_phases_for_zero_start(&mut phases).unwrap();
-        
+
         // All phases should remain in reasonable range
         for phase in &phases {
-            assert!(phase.abs() < 10.0, "Phase {} out of reasonable range", phase);
+            assert!(
+                phase.abs() < 10.0,
+                "Phase {} out of reasonable range",
+                phase
+            );
         }
     }
 }
@@ -153,7 +160,7 @@ mod fix_pop_tests {
     fn test_fix_pop_on_major_chord() {
         let mut chord = Chord::new();
         chord.make_a_chord(4, "C", "major", false).unwrap();
-        
+
         let result = Util::fix_pop(&mut chord);
         assert!(result.is_ok());
     }
@@ -162,7 +169,7 @@ mod fix_pop_tests {
     fn test_fix_pop_on_minor_chord() {
         let mut chord = Chord::new();
         chord.make_a_chord(4, "C", "minor", false).unwrap();
-        
+
         let result = Util::fix_pop(&mut chord);
         assert!(result.is_ok());
     }
@@ -171,7 +178,7 @@ mod fix_pop_tests {
     fn test_fix_pop_on_7th_chord() {
         let mut chord = Chord::new();
         chord.make_a_chord(4, "C", "7", false).unwrap();
-        
+
         let result = Util::fix_pop(&mut chord);
         assert!(result.is_ok());
     }
@@ -179,7 +186,7 @@ mod fix_pop_tests {
     #[test]
     fn test_fix_pop_on_empty_chord() {
         let mut chord = Chord::new();
-        
+
         let result = Util::fix_pop(&mut chord);
         assert!(result.is_ok());
     }
@@ -188,7 +195,7 @@ mod fix_pop_tests {
     fn test_fix_pop_returns_ok() {
         let mut chord = Chord::new();
         chord.make_a_chord(4, "C", "major", false).unwrap();
-        
+
         let result = Util::fix_pop(&mut chord);
         assert!(result.is_ok());
     }
@@ -197,7 +204,7 @@ mod fix_pop_tests {
     fn test_fix_pop_does_not_panic() {
         let mut chord = Chord::new();
         chord.make_a_chord(4, "C", "major", false).unwrap();
-        
+
         // Should not panic
         let _ = Util::fix_pop(&mut chord);
     }
@@ -205,11 +212,11 @@ mod fix_pop_tests {
     #[test]
     fn test_fix_pop_on_different_chord_types() {
         let chord_types = vec!["major", "minor", "dim", "aug", "7", "maj7", "m7"];
-        
+
         for chord_type in chord_types {
             let mut chord = Chord::new();
             chord.make_a_chord(4, "C", chord_type, false).unwrap();
-            
+
             let result = Util::fix_pop(&mut chord);
             assert!(result.is_ok(), "fix_pop failed for {} chord", chord_type);
         }
@@ -219,7 +226,7 @@ mod fix_pop_tests {
     fn test_fix_pop_multiple_times() {
         let mut chord = Chord::new();
         chord.make_a_chord(4, "C", "major", false).unwrap();
-        
+
         // Apply fix_pop multiple times - should not error
         for _ in 0..5 {
             let result = Util::fix_pop(&mut chord);
@@ -232,7 +239,7 @@ mod fix_pop_tests {
         for octave in 2..7 {
             let mut chord = Chord::new();
             chord.make_a_chord(octave, "C", "major", false).unwrap();
-            
+
             let result = Util::fix_pop(&mut chord);
             assert!(result.is_ok(), "fix_pop failed for octave {}", octave);
         }
@@ -241,11 +248,11 @@ mod fix_pop_tests {
     #[test]
     fn test_fix_pop_on_different_roots() {
         let roots = vec!["C", "D", "E", "F", "G", "A", "B", "C#", "Eb"];
-        
+
         for root in roots {
             let mut chord = Chord::new();
             chord.make_a_chord(4, root, "major", false).unwrap();
-            
+
             let result = Util::fix_pop(&mut chord);
             assert!(result.is_ok(), "fix_pop failed for root {}", root);
         }
@@ -270,13 +277,13 @@ mod integration_tests {
         // Simulate the workflow used in fix_pop
         let n = 3;
         let mut phases = Util::spread_phases(n);
-        
+
         // Phases should be evenly spread
         assert_eq!(phases.len(), n);
-        
+
         // Adjust for zero start
         Util::adjust_phases_for_zero_start(&mut phases).unwrap();
-        
+
         // Sum should be near zero
         let sum = phases.iter().map(|p| p.sin()).sum::<f64>();
         assert!(sum.abs() < 1e-6);
@@ -287,10 +294,10 @@ mod integration_tests {
         // Create chord, apply fix_pop, verify it works
         let mut chord = Chord::new();
         chord.make_a_chord(4, "C", "major", false).unwrap();
-        
+
         // Apply fix_pop
         Util::fix_pop(&mut chord).unwrap();
-        
+
         // Activate and generate samples - should not panic
         chord.set_on();
         for _ in 0..1000 {
@@ -302,14 +309,14 @@ mod integration_tests {
     fn test_fix_pop_with_pluck() {
         let mut chord = Chord::new();
         chord.make_a_chord(4, "C", "major", true).unwrap();
-        
+
         // Apply fix_pop
         Util::fix_pop(&mut chord).unwrap();
-        
+
         // Activate, arm pluck, and generate samples
         chord.set_on();
         chord.sample_pluck();
-        
+
         for _ in 0..1000 {
             chord.sample();
         }
@@ -320,15 +327,15 @@ mod integration_tests {
         let mut chord1 = Chord::new();
         chord1.make_a_chord(4, "C", "major", false).unwrap();
         Util::fix_pop(&mut chord1).unwrap();
-        
+
         let mut chord2 = Chord::new();
         chord2.make_a_chord(4, "G", "major", false).unwrap();
         Util::fix_pop(&mut chord2).unwrap();
-        
+
         // Both should work independently
         chord1.set_on();
         chord2.set_on();
-        
+
         for _ in 0..100 {
             chord1.sample();
             chord2.sample();

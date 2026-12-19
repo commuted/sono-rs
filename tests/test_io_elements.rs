@@ -4,9 +4,7 @@
 /// Note: Most WAVFileElement tests require actual WAV fixture files.
 /// These tests focus on API validation and basic functionality.
 /// Full integration tests with fixtures should be added separately.
-
-use sonor::io_elements::{WAVFileElement, DeviceInputElement};
-use sonor::protocol::AudioElement;
+use sonor::io_elements::{DeviceInputElement, WAVFileElement};
 
 // ============================================================================
 // WAVFileElement Construction Tests
@@ -23,7 +21,7 @@ mod wav_file_element_tests {
             false,
             44100,
             None,
-            1.0
+            1.0,
         );
         assert!(result.is_err());
     }
@@ -32,13 +30,7 @@ mod wav_file_element_tests {
     fn test_wav_get_type() {
         // This will fail to load but we can test the type system
         // In a real scenario, we'd use a fixture file
-        let result = WAVFileElement::new_rust(
-            "nonexistent.wav",
-            false,
-            44100,
-            None,
-            1.0
-        );
+        let result = WAVFileElement::new_rust("nonexistent.wav", false, 44100, None, 1.0);
         // Just verify the error is as expected
         assert!(result.is_err());
     }
@@ -47,13 +39,7 @@ mod wav_file_element_tests {
     fn test_wav_default_loop_false() {
         // Test that default loop is false
         // Would need actual file to fully test
-        let result = WAVFileElement::new_rust(
-            "test.wav",
-            false,
-            44100,
-            None,
-            1.0
-        );
+        let result = WAVFileElement::new_rust("test.wav", false, 44100, None, 1.0);
         // Expected to fail without file
         assert!(result.is_err());
     }
@@ -68,7 +54,7 @@ mod wav_file_element_tests {
     // Note: Most WAVFileElement tests require actual WAV fixture files
     // The Python tests use:
     // - get_sine_440hz_16bit() - 16-bit sine wave
-    // - get_sine_440hz_8bit() - 8-bit sine wave  
+    // - get_sine_440hz_8bit() - 8-bit sine wave
     // - get_stereo_16bit() - Stereo file (converted to mono)
     // - get_silence_16bit() - Silent audio
     // - get_short_click_16bit() - 100-sample click
@@ -135,7 +121,7 @@ mod device_input_element_tests {
         // DeviceInputElement is a placeholder - always returns 0
         let mut device = DeviceInputElement::new_rust(44100, None, 1.0).unwrap();
         device.set_on_rust();
-        
+
         for _ in 0..100 {
             assert_eq!(device.sample_rust(), 0.0);
         }
@@ -145,7 +131,7 @@ mod device_input_element_tests {
     fn test_device_input_inactive_returns_zero() {
         let mut device = DeviceInputElement::new_rust(44100, None, 1.0).unwrap();
         // Don't call set_on
-        
+
         for _ in 0..100 {
             assert_eq!(device.sample_rust(), 0.0);
         }

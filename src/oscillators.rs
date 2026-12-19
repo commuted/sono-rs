@@ -511,7 +511,7 @@ mod tests {
         saw.set_on();
         for _ in 0..1000 {
             let sample = saw.sample();
-            assert!(sample >= -1.0 && sample <= 1.0);
+            assert!((-1.0..=1.0).contains(&sample));
         }
     }
 

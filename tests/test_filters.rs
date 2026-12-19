@@ -1,8 +1,7 @@
+use sonor::elements::SoundElement;
 /// Unit tests for filter elements using direct Rust API
 /// Tests for BiquadFilter
-
 use sonor::filters::BiquadFilter;
-use sonor::elements::SoundElement;
 use sonor::protocol::AudioElement;
 
 // ============================================================================
@@ -28,7 +27,11 @@ impl ConstantSource {
 
 impl AudioElement for ConstantSource {
     fn sample(&mut self) -> f64 {
-        if self.on { self.value } else { 0.0 }
+        if self.on {
+            self.value
+        } else {
+            0.0
+        }
     }
 
     fn sample_pluck(&mut self) -> f64 {
@@ -59,7 +62,10 @@ impl AudioElement for ConstantSource {
         self.name.clone()
     }
 
-    fn msg(&mut self, _msg: std::collections::HashMap<String, std::collections::HashMap<String, Vec<f64>>>) -> std::collections::HashMap<String, String> {
+    fn msg(
+        &mut self,
+        _msg: std::collections::HashMap<String, std::collections::HashMap<String, Vec<f64>>>,
+    ) -> std::collections::HashMap<String, String> {
         std::collections::HashMap::new()
     }
 
@@ -90,9 +96,10 @@ mod biquad_construction_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         assert_eq!(filter.get_filter_type(), "lowpass");
         assert_eq!(filter.get_cutoff(), 1000.0);
         assert!((filter.get_q() - 0.707).abs() < 1e-10);
@@ -109,7 +116,7 @@ mod biquad_construction_tests {
             0.0,
             44100,
             None,
-            1.0
+            1.0,
         );
         assert!(result.is_err());
     }
@@ -125,7 +132,7 @@ mod biquad_construction_tests {
             0.0,
             44100,
             None,
-            1.0
+            1.0,
         );
         assert!(result.is_err());
     }
@@ -141,7 +148,7 @@ mod biquad_construction_tests {
             0.0,
             44100,
             None,
-            1.0
+            1.0,
         );
         assert!(result.is_err());
     }
@@ -157,7 +164,7 @@ mod biquad_construction_tests {
             0.0,
             44100,
             None,
-            1.0
+            1.0,
         );
         assert!(result.is_err());
     }
@@ -173,7 +180,7 @@ mod biquad_construction_tests {
             0.0,
             44100,
             None,
-            1.0
+            1.0,
         );
         assert!(result.is_err());
     }
@@ -189,7 +196,7 @@ mod biquad_construction_tests {
             0.0,
             0,
             None,
-            1.0
+            1.0,
         );
         assert!(result.is_err());
     }
@@ -197,10 +204,15 @@ mod biquad_construction_tests {
     #[test]
     fn test_all_valid_filter_types() {
         let filter_types = vec![
-            "lowpass", "highpass", "bandpass", "notch",
-            "peak", "lowshelf", "highshelf"
+            "lowpass",
+            "highpass",
+            "bandpass",
+            "notch",
+            "peak",
+            "lowshelf",
+            "highshelf",
         ];
-        
+
         for filter_type in filter_types {
             let source = SoundElement::new_rust(440.0, 44100, None, 0.0, 1.0).unwrap();
             let filter = BiquadFilter::new_rust(
@@ -211,9 +223,10 @@ mod biquad_construction_tests {
                 0.0,
                 44100,
                 None,
-                1.0
-            ).unwrap();
-            
+                1.0,
+            )
+            .unwrap();
+
             assert_eq!(filter.get_filter_type(), filter_type);
         }
     }
@@ -222,7 +235,7 @@ mod biquad_construction_tests {
     fn test_filter_name_unique() {
         let source1 = SoundElement::new_rust(440.0, 44100, None, 0.0, 1.0).unwrap();
         let source2 = SoundElement::new_rust(440.0, 44100, None, 0.0, 1.0).unwrap();
-        
+
         let filter1 = BiquadFilter::new_rust(
             Box::new(source1),
             "lowpass",
@@ -231,9 +244,10 @@ mod biquad_construction_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         let filter2 = BiquadFilter::new_rust(
             Box::new(source2),
             "lowpass",
@@ -242,9 +256,10 @@ mod biquad_construction_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         assert_ne!(filter1.get_name(), filter2.get_name());
     }
 }
@@ -268,11 +283,12 @@ mod biquad_response_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         filter.set_on_rust();
-        
+
         let mut out = 0.0;
         for _ in 0..5000 {
             out = filter.sample_rust();
@@ -315,35 +331,29 @@ mod biquad_response_tests {
             0.0,
             44100,
             None,
-            2.0
-        ).unwrap();
-        
+            2.0,
+        )
+        .unwrap();
+
         filter.set_on_rust();
-        
+
         let mut out = 0.0;
         for _ in 0..5000 {
             out = filter.sample_rust();
         }
-        
+
         assert!((out - 2.0).abs() < 1e-4);
     }
 
     #[test]
     fn test_output_is_finite() {
         let source = ConstantSource::new(0.5);
-        let mut filter = BiquadFilter::new_rust(
-            Box::new(source),
-            "peak",
-            1000.0,
-            5.0,
-            6.0,
-            44100,
-            None,
-            1.0
-        ).unwrap();
-        
+        let mut filter =
+            BiquadFilter::new_rust(Box::new(source), "peak", 1000.0, 5.0, 6.0, 44100, None, 1.0)
+                .unwrap();
+
         filter.set_on_rust();
-        
+
         for _ in 0..1000 {
             let v = filter.sample_rust();
             assert!(v.is_finite(), "Output is not finite: {}", v);
@@ -361,9 +371,10 @@ mod biquad_response_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         // Don't call set_on
         assert_eq!(filter.sample_rust(), 0.0);
     }
@@ -379,14 +390,19 @@ mod biquad_response_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         filter.set_on_rust();
-        
+
         for _ in 0..1000 {
             let sample = filter.sample_rust();
-            assert!(sample >= -2.0 && sample <= 2.0, "Sample {} out of reasonable range", sample);
+            assert!(
+                (-2.0..=2.0).contains(&sample),
+                "Sample {} out of reasonable range",
+                sample
+            );
         }
     }
 }
@@ -410,9 +426,10 @@ mod biquad_state_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         assert!(!filter.is_on());
         filter.set_on_rust();
         assert!(filter.is_on());
@@ -429,12 +446,13 @@ mod biquad_state_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         filter.set_on_rust();
         assert!(filter.is_on());
-        
+
         filter.set_off_rust();
         // Note: Filter may not immediately turn off (graceful shutdown)
         // Just verify method doesn't panic
@@ -451,17 +469,18 @@ mod biquad_state_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         filter.set_on_rust();
-        
+
         // Generate samples - should not panic
         let mut samples = Vec::new();
         for _ in 0..1000 {
             samples.push(filter.sample_rust());
         }
-        
+
         // Should have non-zero samples
         let has_nonzero = samples.iter().any(|&s| s.abs() > 0.01);
         assert!(has_nonzero);
@@ -487,9 +506,10 @@ mod biquad_accessor_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         assert_eq!(filter.get_filter_type(), "highpass");
     }
 
@@ -504,9 +524,10 @@ mod biquad_accessor_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         assert_eq!(filter.get_cutoff(), 2000.0);
     }
 
@@ -521,9 +542,10 @@ mod biquad_accessor_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         assert_eq!(filter.get_q(), 2.5);
     }
 
@@ -538,9 +560,10 @@ mod biquad_accessor_tests {
             6.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         assert_eq!(filter.get_gain(), 6.0);
     }
 
@@ -555,9 +578,10 @@ mod biquad_accessor_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         filter.set_cutoff_rust(3000.0).unwrap();
         assert_eq!(filter.get_cutoff(), 3000.0);
     }
@@ -573,9 +597,10 @@ mod biquad_accessor_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         filter.set_q_rust(5.0).unwrap();
         assert_eq!(filter.get_q(), 5.0);
     }
@@ -591,9 +616,10 @@ mod biquad_accessor_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         filter.set_gain_rust(12.0);
         assert_eq!(filter.get_gain(), 12.0);
     }
@@ -609,9 +635,10 @@ mod biquad_accessor_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         filter.set_scale_rust(0.5);
         assert_eq!(filter.get_scale(), 0.5);
     }
@@ -627,9 +654,10 @@ mod biquad_accessor_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         assert_eq!(filter.get_type_rust(), "BiquadFilter");
     }
 }
@@ -653,11 +681,12 @@ mod biquad_sweep_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         filter.set_on_rust();
-        
+
         // Sweep cutoff from 200 Hz to 4000 Hz
         for i in 0..1000 {
             let cutoff = 200.0 + 3800.0 * (i as f64 / 1000.0);
@@ -678,11 +707,12 @@ mod biquad_sweep_tests {
             0.0,
             44100,
             None,
-            1.0
-        ).unwrap();
-        
+            1.0,
+        )
+        .unwrap();
+
         filter.set_on_rust();
-        
+
         // Sweep Q from 0.5 to 10.0
         for i in 0..1000 {
             let q = 0.5 + 9.5 * (i as f64 / 1000.0);

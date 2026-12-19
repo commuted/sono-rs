@@ -1345,12 +1345,12 @@ mod tests {
         for _ in 0..(samples_per_period * 10) {
             let sample = elem.sample();
             // Verify all samples are within valid range
-            assert!(sample >= -1.0 && sample <= 1.0);
+            assert!((-1.0..=1.0).contains(&sample));
         }
 
         // Verify phase is still bounded (wrapped correctly)
         let phase = elem.get_phase();
-        assert!(phase >= 0.0 && phase < 2.0 * PI);
+        assert!((0.0..2.0 * PI).contains(&phase));
     }
 
     #[test]
@@ -1360,7 +1360,7 @@ mod tests {
 
         for _ in 0..44100 {
             let sample = elem.sample();
-            assert!(sample >= -1.0 && sample <= 1.0);
+            assert!((-1.0..=1.0).contains(&sample));
         }
 
         let phase = elem.get_phase();
