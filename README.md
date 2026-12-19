@@ -53,7 +53,7 @@ sonor is not published yet. The crate called `sonor` on crates.io is an unrelate
 sonor = { path = "../sono-rs" }
 ```
 
-**Python** 3.10 or later:
+**Python** 3.10 to 3.12 (PyO3 0.20 does not support newer versions yet):
 
 ```bash
 pip install maturin
@@ -158,7 +158,7 @@ From Python, most of the time goes into calling `sample()` once per sample.
 ### Prerequisites
 
 - Rust 1.70 or later
-- Python 3.10 or later (for Python bindings)
+- Python 3.10 to 3.12, also for building the Rust library, which includes the Python bindings
 - ALSA development libraries (Linux, for real-time audio)
 
 ### Building
@@ -245,4 +245,4 @@ If you use sonor in academic work, please cite:
 
 **Minimum Supported Rust Version**: 1.70
 
-**Python Version**: 3.10+
+**Python Version**: 3.10 to 3.12

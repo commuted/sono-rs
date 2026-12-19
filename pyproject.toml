@@ -7,7 +7,7 @@ name = "sonor"
 version = "0.1.0"
 description = "Audio synthesis library - Rust implementation with Python bindings"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.13"  # the versions that PyO3 0.20 supports
 dependencies = ["numpy"]  # array input and output of Util
 license = { text = "BSD-3-Clause" }
 authors = [

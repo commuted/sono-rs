@@ -9,6 +9,8 @@ on:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
+  # The newest version that PyO3 0.20 supports
+  PYTHON_VERSION: '3.12'
 
 jobs:
   test:
@@ -20,6 +22,11 @@ jobs:
         rust: [stable, beta]
     steps:
       - uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
       
       - name: Install Rust
         uses: dtolnay/rust-toolchain@master
@@ -48,15 +55,14 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       
+      # Not --all-features: extension-module is for building the Python package,
+      # and programs do not link with it
       - name: Run tests
-        run: cargo test --all-features --verbose
+        run: cargo test --features realtime-audio --verbose
       
       - name: Run tests (no default features)
         run: cargo test --no-default-features --verbose
       
-      - name: Run doc tests
-        run: cargo test --doc --all-features
-
   fmt:
     name: Rustfmt
     runs-on: ubuntu-latest
@@ -77,6 +83,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -86,7 +97,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       
       - name: Run clippy
-        run: cargo clippy --all-targets --all-features -- -D warnings
+        run: cargo clippy --all-targets --features realtime-audio -- -D warnings
 
   build:
     name: Build
@@ -97,6 +108,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
       
@@ -105,10 +121,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       
       - name: Build
-        run: cargo build --release --all-features
+        run: cargo build --release --features realtime-audio
       
       - name: Build examples
-        run: cargo build --examples --all-features
+        run: cargo build --examples --features realtime-audio
 
   python:
     name: Python Bindings
@@ -132,11 +148,8 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       
-      - name: Install maturin
-        run: pip install maturin pytest pytest-cov
-      
       - name: Build Python package
-        run: maturin develop
+        run: pip install . pytest pytest-cov
       
       - name: Run Python tests
         run: pytest --cov=sonor --cov-report=xml
@@ -155,6 +168,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
       
@@ -165,7 +183,7 @@ jobs:
         run: cargo install cargo-tarpaulin
       
       - name: Generate coverage
-        run: cargo tarpaulin --all-features --workspace --timeout 300 --out xml
+        run: cargo tarpaulin --features realtime-audio --workspace --timeout 300 --out xml
       
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v4
@@ -180,6 +198,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
       
@@ -187,7 +210,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       
       - name: Build documentation
-        run: cargo doc --all-features --no-deps
+        run: cargo doc --features realtime-audio --no-deps
       
       - name: Check for broken links
         run: |
@@ -204,3 +227,7 @@ jobs:
         uses: rustsec/audit-check@v1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          # Both concern functions of PyO3 that are not used here:
+          # PyString::from_object and PyCFunction::new_closure.
+          # Remove them after upgrading PyO3.
+          ignore: RUSTSEC-2025-0020,RUSTSEC-2026-0177

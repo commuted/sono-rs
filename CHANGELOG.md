@@ -57,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Enhanced SoundElement with public accessor methods for testing
 
 ### Removed
+- FEATURE_COMPARISON.md, which was outdated. The differences to sono are in CONTRIBUTING.md
 - TEST_HIERARCHY.md, an outdated plan, and TEST_PORT_SUMMARY.md, now part of CONTRIBUTING.md
 
 ## [0.1.0] - 2024-12-15

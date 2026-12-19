@@ -11,7 +11,7 @@ This project adheres to a Code of Conduct that all contributors are expected to 
 ### Prerequisites
 
 - Rust 1.70 or later
-- Python 3.10 or later
+- Python 3.10 to 3.12
 - Git
 
 ### Setting Up Development Environment

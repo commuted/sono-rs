@@ -23,7 +23,7 @@ shown in Python here works with both: use `import sono as sl` or `import sonor a
 
 sonor is not published yet, so it is installed from a copy of this repository.
 
-**Python** 3.10 or later, with a Rust compiler to build the extension:
+**Python** 3.10 to 3.12, with a Rust compiler to build the extension:
 
 ```bash
 pip install maturin
