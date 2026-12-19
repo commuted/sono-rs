@@ -209,13 +209,12 @@ jobs:
       - name: Install ALSA dependencies
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       
+      # Fails on broken links, too. cargo-deadlinks is no alternative: it stumbles
+      # over the documentation that PyO3 generates
       - name: Build documentation
         run: cargo doc --features realtime-audio --no-deps
-      
-      - name: Check for broken links
-        run: |
-          cargo install cargo-deadlinks
-          cargo deadlinks --check-http
+        env:
+          RUSTDOCFLAGS: -D warnings
 
   security:
     name: Security Audit
