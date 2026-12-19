@@ -47,6 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Seeded WhiteNoiseElement produces the same samples as sono
 
 ### Changed
+- The Python classes moved to a separate crate, `sonor-python`. Rust programs no longer need Python to
+  be built or to run. The Python package is unchanged
+- Rust: `AmChord.chord` is a `Chord`; `Handle`, `DuplicateAmChordError` and the feature
+  `extension-module` are gone; `WAVFileElement::take_error` tells why a file could not be played
 - The first samples of a Pluck or Chord are no longer at full level. `set_off()` before `set_on()`
   starts a note without the crossfade, e.g. to render one chord to several files
 - `SoundElement::new_rust` takes (frequency, sample_rate, name, phase, scale) and returns a Result

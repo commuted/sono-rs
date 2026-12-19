@@ -9,11 +9,9 @@
 use crate::elements::{check_sample_rate, dump_child};
 use crate::oscillators::cycle_position;
 use crate::protocol::{AudioElement, ModulationSource};
-use crate::pybridge::{child_object, py_element_methods, value_err, PyElement};
 use crate::value::{
     arg_f64, arg_i32, arg_str, flat_protocol, name_or_auto, named, run_commands, rust_api,
 };
-use pyo3::prelude::*;
 use serde_json::{json, Value};
 use std::f64::consts::PI;
 
@@ -53,7 +51,6 @@ impl Waveform {
 /// Low frequency oscillator for vibrato, tremolo and sweeps
 ///
 /// Output is in [-depth, +depth]. `scale` in the element protocol is `depth`.
-#[pyclass(subclass, module = "sonor")]
 #[derive(Clone, Debug)]
 #[allow(clippy::upper_case_acronyms)]
 pub struct LFO {
@@ -69,7 +66,6 @@ pub struct LFO {
 }
 
 rust_api!(LFO);
-py_element_methods!(LFO);
 
 impl LFO {
     pub fn new(
@@ -246,72 +242,6 @@ impl ModulationSource for LFO {
     }
 }
 
-#[pymethods]
-impl LFO {
-    #[new]
-    #[pyo3(signature = (rate=5.0, depth=1.0, waveform="sine", sample_rate=44100, name=None, phase=0.0))]
-    fn py_new(
-        rate: f64,
-        depth: f64,
-        waveform: &str,
-        sample_rate: i32,
-        name: Option<String>,
-        phase: f64,
-    ) -> PyResult<Self> {
-        Self::new(rate, depth, waveform, sample_rate, name, phase).map_err(value_err)
-    }
-
-    #[pyo3(name = "get_modulation_value")]
-    fn py_get_modulation_value(&mut self) -> f64 {
-        AudioElement::sample(self)
-    }
-
-    #[pyo3(name = "get_rate")]
-    fn py_get_rate(&self) -> f64 {
-        self.rate
-    }
-
-    #[pyo3(name = "set_rate")]
-    fn py_set_rate(&mut self, rate: f64) -> PyResult<()> {
-        self.set_rate_rust(rate).map_err(value_err)
-    }
-
-    #[pyo3(name = "get_depth")]
-    fn py_get_depth(&self) -> f64 {
-        self.depth
-    }
-
-    #[pyo3(name = "set_depth")]
-    fn py_set_depth(&mut self, depth: f64) {
-        self.depth = depth;
-    }
-
-    #[pyo3(name = "get_waveform")]
-    fn py_get_waveform(&self) -> &'static str {
-        self.waveform.name()
-    }
-
-    #[pyo3(name = "set_waveform")]
-    fn py_set_waveform(&mut self, waveform: &str) -> PyResult<()> {
-        self.set_waveform_rust(waveform).map_err(value_err)
-    }
-
-    #[pyo3(name = "get_sample_rate")]
-    fn py_get_sample_rate(&self) -> i32 {
-        self.sample_rate
-    }
-
-    #[pyo3(name = "set_sample_rate")]
-    fn py_set_sample_rate(&mut self, sample_rate: i32) -> PyResult<()> {
-        self.set_sample_rate_rust(sample_rate).map_err(value_err)
-    }
-
-    #[getter(_on)]
-    fn py_on_attr(&self) -> bool {
-        self.on
-    }
-}
-
 // ===========================================================================
 // FrequencyModulation
 // ===========================================================================
@@ -319,7 +249,6 @@ impl LFO {
 /// Frequency modulation of a carrier by an LFO or another oscillator
 ///
 /// The modulator's output in Hz is added to the carrier's base frequency.
-#[pyclass(subclass, module = "sonor")]
 pub struct FrequencyModulation {
     name: String,
     carrier: Option<Box<dyn AudioElement>>,
@@ -329,7 +258,6 @@ pub struct FrequencyModulation {
 }
 
 rust_api!(FrequencyModulation);
-py_element_methods!(FrequencyModulation);
 
 impl FrequencyModulation {
     /// Create a frequency modulator.
@@ -367,6 +295,16 @@ impl FrequencyModulation {
     ) -> Self {
         Self::try_new(Some(carrier), Some(modulator), name)
             .unwrap_or_else(|error| panic!("{}", error))
+    }
+
+    /// The element whose frequency is modulated.
+    pub fn carrier(&self) -> Option<&dyn AudioElement> {
+        self.carrier.as_deref()
+    }
+
+    /// The element that modulates it.
+    pub fn modulator(&self) -> Option<&dyn AudioElement> {
+        self.modulator.as_deref()
     }
 
     pub fn get_base_frequency(&self) -> f64 {
@@ -473,41 +411,6 @@ impl AudioElement for FrequencyModulation {
     }
 }
 
-#[pymethods]
-impl FrequencyModulation {
-    #[new]
-    #[pyo3(signature = (carrier, modulator, name=None))]
-    fn py_new(
-        carrier: Option<&PyAny>,
-        modulator: Option<&PyAny>,
-        name: Option<String>,
-    ) -> PyResult<Self> {
-        let wrap = |o: &PyAny| Box::new(PyElement::new(o)) as Box<dyn AudioElement>;
-        Self::try_new(carrier.map(wrap), modulator.map(wrap), name).map_err(value_err)
-    }
-
-    #[pyo3(name = "get_base_frequency")]
-    fn py_get_base_frequency(&self) -> f64 {
-        self.base_frequency
-    }
-
-    #[pyo3(name = "set_base_frequency")]
-    fn py_set_base_frequency(&mut self, frequency: f64) -> PyResult<()> {
-        self.set_base_frequency_rust(frequency).map_err(value_err)?;
-        crate::pybridge::check()
-    }
-
-    #[getter(_carrier)]
-    fn py_carrier(&self, py: Python<'_>) -> Option<PyObject> {
-        child_object(py, &self.carrier)
-    }
-
-    #[getter(_modulator)]
-    fn py_modulator(&self, py: Python<'_>) -> Option<PyObject> {
-        child_object(py, &self.modulator)
-    }
-}
-
 // ===========================================================================
 // ADSR
 // ===========================================================================
@@ -524,7 +427,6 @@ enum Stage {
 /// Attack-Decay-Sustain-Release envelope with output in [0, 1]
 ///
 /// Linear attack, exponential decay and release.
-#[pyclass(subclass, module = "sonor")]
 #[derive(Clone, Debug)]
 #[allow(clippy::upper_case_acronyms)]
 pub struct ADSR {
@@ -544,7 +446,6 @@ pub struct ADSR {
 }
 
 rust_api!(ADSR);
-py_element_methods!(ADSR);
 
 impl ADSR {
     pub fn new(
@@ -610,6 +511,11 @@ impl ADSR {
         (self.attack, self.decay, self.sustain, self.release) = (a, d, s, r);
         self.update_sample_counts();
         Ok(())
+    }
+
+    /// Length of the attack in samples.
+    pub fn get_attack_samples(&self) -> i64 {
+        self.attack_samples
     }
 
     pub fn get_attack(&self) -> f64 {
@@ -782,77 +688,6 @@ impl ModulationSource for ADSR {
     }
 }
 
-#[pymethods]
-impl ADSR {
-    #[new]
-    #[pyo3(signature = (attack=0.01, decay=0.1, sustain=0.7, release=0.3, sample_rate=44100, name=None))]
-    fn py_new(
-        attack: f64,
-        decay: f64,
-        sustain: f64,
-        release: f64,
-        sample_rate: i32,
-        name: Option<String>,
-    ) -> PyResult<Self> {
-        Self::new(attack, decay, sustain, release, sample_rate, name).map_err(value_err)
-    }
-
-    #[pyo3(name = "trigger")]
-    fn py_trigger(&mut self) {
-        AudioElement::set_on(self);
-    }
-
-    #[pyo3(name = "release_envelope")]
-    fn py_release_envelope(&mut self) {
-        AudioElement::set_off(self);
-    }
-
-    #[pyo3(name = "get_modulation_value")]
-    fn py_get_modulation_value(&mut self) -> f64 {
-        AudioElement::sample(self)
-    }
-
-    #[pyo3(name = "get_state")]
-    fn py_get_state(&self) -> &'static str {
-        self.get_state()
-    }
-
-    #[pyo3(name = "get_sample_rate")]
-    fn py_get_sample_rate(&self) -> i32 {
-        self.sample_rate
-    }
-
-    #[pyo3(name = "set_sample_rate")]
-    fn py_set_sample_rate(&mut self, sample_rate: i32) -> PyResult<()> {
-        self.set_sample_rate_rust(sample_rate).map_err(value_err)
-    }
-
-    #[getter(_attack)]
-    fn py_attack(&self) -> f64 {
-        self.attack
-    }
-
-    #[getter(_decay)]
-    fn py_decay(&self) -> f64 {
-        self.decay
-    }
-
-    #[getter(_sustain)]
-    fn py_sustain(&self) -> f64 {
-        self.sustain
-    }
-
-    #[getter(_release)]
-    fn py_release(&self) -> f64 {
-        self.release
-    }
-
-    #[getter(_attack_samples)]
-    fn py_attack_samples(&self) -> i64 {
-        self.attack_samples
-    }
-}
-
 // ===========================================================================
 // EnvelopedElement
 // ===========================================================================
@@ -861,7 +696,6 @@ impl ADSR {
 ///
 /// `set_off()` only releases the envelope; the source keeps running so that
 /// the release phase is audible.
-#[pyclass(subclass, module = "sonor")]
 pub struct EnvelopedElement {
     name: String,
     source: Option<Box<dyn AudioElement>>,
@@ -870,9 +704,18 @@ pub struct EnvelopedElement {
 }
 
 rust_api!(EnvelopedElement);
-py_element_methods!(EnvelopedElement);
 
 impl EnvelopedElement {
+    /// The element whose level is shaped.
+    pub fn source(&self) -> Option<&dyn AudioElement> {
+        self.source.as_deref()
+    }
+
+    /// The element that shapes it.
+    pub fn envelope(&self) -> Option<&dyn AudioElement> {
+        self.envelope.as_deref()
+    }
+
     pub fn new(
         source: Option<Box<dyn AudioElement>>,
         envelope: Option<Box<dyn AudioElement>>,
@@ -973,25 +816,5 @@ impl AudioElement for EnvelopedElement {
             results.insert("envelope".to_string(), envelope.msg_value(msg)?);
         }
         Ok(named(&name, results))
-    }
-}
-
-#[pymethods]
-impl EnvelopedElement {
-    #[new]
-    #[pyo3(signature = (source, envelope, name=None))]
-    fn py_new(source: Option<&PyAny>, envelope: Option<&PyAny>, name: Option<String>) -> Self {
-        let wrap = |o: &PyAny| Box::new(PyElement::new(o)) as Box<dyn AudioElement>;
-        Self::new(source.map(wrap), envelope.map(wrap), name)
-    }
-
-    #[getter(_source)]
-    fn py_source(&self, py: Python<'_>) -> Option<PyObject> {
-        child_object(py, &self.source)
-    }
-
-    #[getter(_envelope)]
-    fn py_envelope(&self, py: Python<'_>) -> Option<PyObject> {
-        child_object(py, &self.envelope)
     }
 }

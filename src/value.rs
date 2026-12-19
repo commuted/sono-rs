@@ -18,7 +18,7 @@ pub(crate) fn auto_name(kind: &str) -> String {
 }
 
 /// Use `name` unless it is missing or empty (sono's `name or f"..."`).
-pub(crate) fn name_or_auto(name: Option<String>, kind: &str) -> String {
+pub fn name_or_auto(name: Option<String>, kind: &str) -> String {
     name.filter(|n| !n.is_empty())
         .unwrap_or_else(|| auto_name(kind))
 }
@@ -76,7 +76,7 @@ pub(crate) fn arg_bool(args: &Value, i: usize) -> Result<bool, String> {
 /// Run every command in `msg` addressed to `name`, in order.
 ///
 /// The handler returns `Some(value)` for commands that produce a result.
-pub(crate) fn run_commands(
+pub fn run_commands(
     name: &str,
     msg: &Value,
     mut handler: impl FnMut(&str, &Value) -> Result<Option<Value>, String>,
@@ -93,7 +93,7 @@ pub(crate) fn run_commands(
 }
 
 /// Wrap results as `{name: {...}}`, the shape every `msg()` returns.
-pub(crate) fn named(name: &str, results: Map<String, Value>) -> Value {
+pub fn named(name: &str, results: Map<String, Value>) -> Value {
     let mut outer = Map::new();
     outer.insert(name.to_string(), Value::Object(results));
     Value::Object(outer)
@@ -117,7 +117,7 @@ fn scalar_string(value: &Value) -> String {
 
 /// Flatten a nested dump to `HashMap<String, String>`: the `get_` prefix is
 /// dropped, children become JSON strings and missing children are omitted.
-pub(crate) fn flat_dump(value: &Value) -> HashMap<String, String> {
+pub fn flat_dump(value: &Value) -> HashMap<String, String> {
     let mut map = HashMap::new();
     if let Some(object) = value.as_object() {
         for (key, v) in object {
@@ -183,7 +183,7 @@ fn flatten_results(value: &Value, out: &mut HashMap<String, String>) {
 ///
 /// Results of the whole subtree are merged into one flat map. A rejected
 /// command is reported under the key `"error"`.
-pub(crate) fn numeric_msg<E: AudioElement + ?Sized>(
+pub fn numeric_msg<E: AudioElement + ?Sized>(
     element: &mut E,
     msg: NumericMsg,
 ) -> HashMap<String, String> {

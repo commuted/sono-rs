@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 authors = ["sono contributors"]
 license = "BSD-3-Clause"
-description = "High-performance audio synthesis library with Python bindings via PyO3"
+description = "High-performance audio synthesis library"
 repository = "https://github.com/commuted/sono-rs"
 homepage = "https://github.com/commuted/sono-rs"
 readme = "README.md"
@@ -12,25 +12,22 @@ keywords = ["audio", "synthesis", "music", "dsp", "sound"]
 categories = ["multimedia::audio", "multimedia::encoding", "science"]
 rust-version = "1.70"
 
+[workspace]
+members = ["sonor-python"]
+
 [lib]
 name = "sonor"
-crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-pyo3 = { version = "0.20", features = ["multiple-pymethods"] }
-numpy = "0.20"
-ndarray = "0.15"
 hound = "3.5"  # For WAV file I/O
 rustfft = "6.1"  # For FFT analysis
 rand = "0.8"
-rand_distr = "0.4"
 serde_json = { version = "1.0", features = ["preserve_order"] }  # ordered dumps, like Python dicts
 indexmap = "2"
 cpal = { version = "0.15", optional = true }  # For real-time audio output
 
 [features]
 default = []
-extension-module = ["pyo3/extension-module"]
 realtime-audio = ["cpal"]
 
 [dev-dependencies]

@@ -1,0 +1,24 @@
+[package]
+name = "sonor-python"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+authors = ["sono contributors"]
+license = "BSD-3-Clause"
+description = "Python package of the sonor audio synthesis library"
+repository = "https://github.com/commuted/sono-rs"
+publish = false  # published as a Python package
+
+[lib]
+# sonor/__init__.py offers the contents as the package `sonor`
+name = "_sonor"
+crate-type = ["cdylib"]
+# Without Python there is nothing to link with; the tests are in Python
+test = false
+doctest = false
+
+[dependencies]
+sonor = { path = ".." }
+pyo3 = { version = "0.20", features = ["extension-module", "multiple-pymethods"] }
+indexmap = "2"
+serde_json = { version = "1.0", features = ["preserve_order"] }

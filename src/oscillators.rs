@@ -8,11 +8,9 @@
 use crate::elements::{check_sample_rate, oscillator_api, oscillator_result, OscillatorCore};
 use crate::mt19937::PyRandom;
 use crate::protocol::AudioElement;
-use crate::pybridge::{py_element_methods, value_err};
 use crate::value::{
     arg_f64, arg_i32, arg_int, flat_protocol, name_or_auto, named, run_commands, rust_api,
 };
-use pyo3::prelude::*;
 use serde_json::{json, Value};
 use std::f64::consts::PI;
 
@@ -23,7 +21,6 @@ pub(crate) fn cycle_position(phase: f64) -> f64 {
 }
 
 /// Sawtooth wave oscillator - rich in harmonics
-#[pyclass(subclass, module = "sonor")]
 #[derive(Clone, Debug)]
 pub struct SawtoothElement {
     name: String,
@@ -32,7 +29,6 @@ pub struct SawtoothElement {
 
 rust_api!(SawtoothElement);
 oscillator_api!(SawtoothElement);
-py_element_methods!(SawtoothElement);
 
 impl SawtoothElement {
     pub fn new(
@@ -121,23 +117,7 @@ impl AudioElement for SawtoothElement {
     }
 }
 
-#[pymethods]
-impl SawtoothElement {
-    #[new]
-    #[pyo3(signature = (frequency=440.0, sample_rate=44100, name=None, phase=0.0, scale=1.0))]
-    fn py_new(
-        frequency: f64,
-        sample_rate: i32,
-        name: Option<String>,
-        phase: f64,
-        scale: f64,
-    ) -> PyResult<Self> {
-        Self::new(frequency, sample_rate, name, phase, scale).map_err(value_err)
-    }
-}
-
 /// Square wave oscillator with PWM support
-#[pyclass(subclass, module = "sonor")]
 #[derive(Clone, Debug)]
 pub struct SquareElement {
     name: String,
@@ -147,7 +127,6 @@ pub struct SquareElement {
 
 rust_api!(SquareElement);
 oscillator_api!(SquareElement);
-py_element_methods!(SquareElement);
 
 impl SquareElement {
     pub fn new(
@@ -279,36 +258,9 @@ impl AudioElement for SquareElement {
     }
 }
 
-#[pymethods]
-impl SquareElement {
-    #[new]
-    #[pyo3(signature = (frequency=440.0, sample_rate=44100, duty_cycle=0.5, name=None, phase=0.0, scale=1.0))]
-    fn py_new(
-        frequency: f64,
-        sample_rate: i32,
-        duty_cycle: f64,
-        name: Option<String>,
-        phase: f64,
-        scale: f64,
-    ) -> PyResult<Self> {
-        Self::new(frequency, sample_rate, duty_cycle, name, phase, scale).map_err(value_err)
-    }
-
-    #[pyo3(name = "get_duty_cycle")]
-    fn py_get_duty_cycle(&self) -> f64 {
-        self.duty_cycle
-    }
-
-    #[pyo3(name = "set_duty_cycle")]
-    fn py_set_duty_cycle(&mut self, duty_cycle: f64) -> PyResult<()> {
-        self.set_duty_cycle(duty_cycle).map_err(value_err)
-    }
-}
-
 /// White noise generator
 ///
 /// With a seed, the output is the same sequence sono produces for that seed.
-#[pyclass(subclass, module = "sonor")]
 #[derive(Clone)]
 pub struct WhiteNoiseElement {
     sample_rate: i32,
@@ -320,7 +272,6 @@ pub struct WhiteNoiseElement {
 }
 
 rust_api!(WhiteNoiseElement);
-py_element_methods!(WhiteNoiseElement);
 
 impl WhiteNoiseElement {
     pub fn new(
@@ -452,45 +403,6 @@ impl AudioElement for WhiteNoiseElement {
             Ok(None)
         })?;
         Ok(named(&name, results))
-    }
-}
-
-#[pymethods]
-impl WhiteNoiseElement {
-    #[new]
-    #[pyo3(signature = (sample_rate=44100, name=None, scale=1.0, seed=None))]
-    fn py_new(
-        sample_rate: i32,
-        name: Option<String>,
-        scale: f64,
-        seed: Option<i64>,
-    ) -> PyResult<Self> {
-        Self::new(sample_rate, name, scale, seed).map_err(value_err)
-    }
-
-    #[pyo3(name = "get_seed")]
-    fn py_get_seed(&self) -> Option<i64> {
-        self.seed
-    }
-
-    #[pyo3(name = "set_seed", signature = (seed))]
-    fn py_set_seed(&mut self, seed: Option<i64>) {
-        self.set_seed(seed);
-    }
-
-    #[pyo3(name = "get_sample_rate")]
-    fn py_get_sample_rate(&self) -> i32 {
-        self.sample_rate
-    }
-
-    #[pyo3(name = "set_sample_rate")]
-    fn py_set_sample_rate(&mut self, sample_rate: i32) -> PyResult<()> {
-        self.set_sample_rate(sample_rate).map_err(value_err)
-    }
-
-    #[getter(_on)]
-    fn py_on_attr(&self) -> bool {
-        self.on
     }
 }
 

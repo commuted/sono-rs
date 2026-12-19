@@ -38,7 +38,7 @@ pub(crate) fn render_tail(
 }
 
 /// Sample rate of the first element in a dump that has one.
-pub(crate) fn find_sample_rate(dump: &Value) -> Option<f64> {
+pub fn find_sample_rate(dump: &Value) -> Option<f64> {
     if let Some(rate) = dump.get("get_sample_rate") {
         return rate.as_f64();
     }

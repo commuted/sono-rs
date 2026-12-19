@@ -8,11 +8,9 @@
 
 use crate::declick::{fade_in, render_tail, ATTACK};
 use crate::protocol::AudioElement;
-use crate::pybridge::{child_object, py_element_methods, value_err, PyElement};
 use crate::value::{
     self, arg_f64, arg_i32, flat_protocol, name_or_auto, named, run_commands, rust_api,
 };
-use pyo3::prelude::*;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::f64::consts::PI;
@@ -172,6 +170,11 @@ macro_rules! oscillator_api {
                 self.core.phase
             }
 
+            /// Phase advance per sample.
+            pub fn get_phase_increment(&self) -> f64 {
+                self.core.phase_increment
+            }
+
             pub fn set_phase(&mut self, phase: f64) {
                 self.core.phase = phase;
             }
@@ -189,73 +192,6 @@ macro_rules! oscillator_api {
                 self.core.settled_off
             }
         }
-
-        #[pymethods]
-        impl $t {
-            #[pyo3(name = "get_frequency")]
-            fn py_get_frequency(&self) -> f64 {
-                self.core.frequency
-            }
-
-            #[pyo3(name = "set_frequency")]
-            fn py_set_frequency(&mut self, frequency: f64) -> PyResult<()> {
-                self.core
-                    .set_frequency(frequency)
-                    .map_err(crate::pybridge::value_err)
-            }
-
-            #[pyo3(name = "get_sample_rate")]
-            fn py_get_sample_rate(&self) -> i32 {
-                self.core.sample_rate
-            }
-
-            #[pyo3(name = "set_sample_rate")]
-            fn py_set_sample_rate(&mut self, sample_rate: i32) -> PyResult<()> {
-                self.core
-                    .set_sample_rate(sample_rate)
-                    .map_err(crate::pybridge::value_err)
-            }
-
-            #[pyo3(name = "get_phase")]
-            fn py_get_phase(&self) -> f64 {
-                self.core.phase
-            }
-
-            #[pyo3(name = "set_phase")]
-            fn py_set_phase(&mut self, phase: f64) {
-                self.core.phase = phase;
-            }
-
-            #[pyo3(name = "set_init_phase")]
-            fn py_set_init_phase(&mut self, phase: f64) {
-                self.core.set_init_phase(phase);
-            }
-
-            #[getter(_frequency)]
-            fn py_frequency_attr(&self) -> f64 {
-                self.core.frequency
-            }
-
-            #[getter(_sample_rate)]
-            fn py_sample_rate_attr(&self) -> i32 {
-                self.core.sample_rate
-            }
-
-            #[getter(_phase)]
-            fn py_phase_attr(&self) -> f64 {
-                self.core.phase
-            }
-
-            #[getter(_phase_increment)]
-            fn py_phase_increment_attr(&self) -> f64 {
-                self.core.phase_increment
-            }
-
-            #[getter(_on)]
-            fn py_on_attr(&self) -> bool {
-                self.core.on
-            }
-        }
     };
 }
 pub(crate) use oscillator_api;
@@ -265,7 +201,6 @@ pub(crate) use oscillator_api;
 // ===========================================================================
 
 /// Sine/triangle wave oscillator
-#[pyclass(subclass, module = "sonor")]
 #[derive(Clone, Debug)]
 pub struct SoundElement {
     name: String,
@@ -274,7 +209,6 @@ pub struct SoundElement {
 
 rust_api!(SoundElement);
 oscillator_api!(SoundElement);
-py_element_methods!(SoundElement);
 
 impl SoundElement {
     pub fn new(
@@ -452,49 +386,6 @@ pub(crate) fn oscillator_result(
     }
 }
 
-#[pymethods]
-impl SoundElement {
-    #[new]
-    #[pyo3(signature = (frequency=440.0, sample_rate=44100, name=None, phase=0.0, scale=1.0))]
-    fn py_new(
-        frequency: f64,
-        sample_rate: i32,
-        name: Option<String>,
-        phase: f64,
-        scale: f64,
-    ) -> PyResult<Self> {
-        Self::new(frequency, sample_rate, name, phase, scale).map_err(value_err)
-    }
-
-    #[pyo3(name = "triangle")]
-    fn py_triangle(&mut self) -> f64 {
-        self.triangle()
-    }
-
-    #[staticmethod]
-    #[pyo3(name = "midi_note", signature = (key_no, steps_per_octave=12.0))]
-    fn py_midi_note(key_no: f64, steps_per_octave: f64) -> f64 {
-        440.0 * 2.0_f64.powf((key_no - 69.0) / steps_per_octave)
-    }
-
-    #[staticmethod]
-    #[pyo3(name = "midi_key_from_freq", signature = (frequency, steps_per_octave=12))]
-    fn py_midi_key_from_freq(frequency: f64, steps_per_octave: i32) -> PyResult<f64> {
-        Self::midi_key_from_freq(frequency, steps_per_octave).map_err(value_err)
-    }
-
-    #[pyo3(name = "set_frequency_to_midi_note")]
-    fn py_set_frequency_to_midi_note(&mut self, midi_key_no: i32) -> f64 {
-        self.set_frequency_to_midi_note(midi_key_no)
-    }
-
-    #[pyo3(name = "set_frequency_to_nearest_midi_note")]
-    fn py_set_frequency_to_nearest_midi_note(&mut self, frequency: f64) -> PyResult<f64> {
-        self.set_frequency_to_nearest_midi_note(frequency)
-            .map_err(value_err)
-    }
-}
-
 // ===========================================================================
 // Two-input combinators
 // ===========================================================================
@@ -505,7 +396,6 @@ macro_rules! binary_element {
         ///
         /// Like its inputs it has no on/off state of its own: after `set_off()`
         /// the inputs keep sounding until they settle at a zero crossing.
-        #[pyclass(subclass, module = "sonor")]
         pub struct $t {
             a: Option<Box<dyn AudioElement>>,
             b: Option<Box<dyn AudioElement>>,
@@ -517,7 +407,6 @@ macro_rules! binary_element {
         pub type $alias = $t;
 
         rust_api!($t);
-        py_element_methods!($t);
 
         impl $t {
             pub fn new(
@@ -537,6 +426,16 @@ macro_rules! binary_element {
                 scale: f64,
             ) -> Self {
                 Self::new(a, b, name, scale)
+            }
+
+            /// The first input.
+            pub fn a(&self) -> Option<&dyn AudioElement> {
+                self.a.as_deref()
+            }
+
+            /// The second input.
+            pub fn b(&self) -> Option<&dyn AudioElement> {
+                self.b.as_deref()
             }
 
             pub fn set_a(&mut self, a: Box<dyn AudioElement>) {
@@ -630,51 +529,6 @@ macro_rules! binary_element {
             }
         }
 
-        #[pymethods]
-        impl $t {
-            #[new]
-            #[pyo3(signature = (a=None, b=None, name=None, scale=$default_scale))]
-            fn py_new(
-                a: Option<&PyAny>,
-                b: Option<&PyAny>,
-                name: Option<String>,
-                scale: f64,
-            ) -> PyResult<Self> {
-                let a = PyElement::opt_child(a, Self::TYPE)?;
-                let b = PyElement::opt_child(b, Self::TYPE)?;
-                Ok(Self::new(a, b, name, scale))
-            }
-
-            #[pyo3(name = "set_a")]
-            fn py_set_a(&mut self, a: &PyAny) -> PyResult<()> {
-                self.a = Some(PyElement::child(a, Self::TYPE)?);
-                Ok(())
-            }
-
-            #[pyo3(name = "set_b")]
-            fn py_set_b(&mut self, b: &PyAny) -> PyResult<()> {
-                self.b = Some(PyElement::child(b, Self::TYPE)?);
-                Ok(())
-            }
-
-            /// Names of the two inputs (None if unset).
-            fn get_instances(&self) -> (Option<String>, Option<String>) {
-                (
-                    self.a.as_ref().map(|a| a.get_name()),
-                    self.b.as_ref().map(|b| b.get_name()),
-                )
-            }
-
-            #[getter(_a)]
-            fn py_a(&self, py: Python<'_>) -> Option<PyObject> {
-                child_object(py, &self.a)
-            }
-
-            #[getter(_b)]
-            fn py_b(&self, py: Python<'_>) -> Option<PyObject> {
-                child_object(py, &self.b)
-            }
-        }
     };
 }
 
@@ -710,7 +564,6 @@ binary_element!(
 /// A 2 ms fade-in and a linear 10 ms fade-out before `stop` keep both ends free
 /// of clicks. Restarting a Pluck that is still sounding fades the old sound out
 /// while the new one fades in; call `set_off()` first to start without it.
-#[pyclass(subclass, module = "sonor")]
 pub struct Pluck {
     a: Option<Box<dyn AudioElement>>,
     name: String,
@@ -728,7 +581,6 @@ pub struct Pluck {
 pub type PluckRust = Pluck;
 
 rust_api!(Pluck);
-py_element_methods!(Pluck);
 
 impl Pluck {
     /// Length of the closing ramp in seconds.
@@ -804,6 +656,11 @@ impl Pluck {
             return Err("Lambda decay constant must be positive".to_string());
         }
         Ok(())
+    }
+
+    /// The input.
+    pub fn a(&self) -> Option<&dyn AudioElement> {
+        self.a.as_deref()
     }
 
     pub fn set_a(&mut self, a: Box<dyn AudioElement>) {
@@ -963,75 +820,11 @@ impl AudioElement for Pluck {
     }
 }
 
-#[pymethods]
-impl Pluck {
-    #[new]
-    #[pyo3(signature = (a=None, name=None, sample_rate=44100, stop=2.0, lambda_dc=0.03, scale=1.0))]
-    fn py_new(
-        a: Option<&PyAny>,
-        name: Option<String>,
-        sample_rate: i32,
-        stop: f64,
-        lambda_dc: f64,
-        scale: f64,
-    ) -> PyResult<Self> {
-        let a = PyElement::opt_child(a, Self::TYPE)?;
-        Self::try_new(a, name, scale, lambda_dc, stop, sample_rate).map_err(value_err)
-    }
-
-    #[pyo3(name = "set_a")]
-    fn py_set_a(&mut self, a: &PyAny) -> PyResult<()> {
-        self.a = Some(PyElement::child(a, Self::TYPE)?);
-        Ok(())
-    }
-
-    #[pyo3(name = "get_lambda_dc")]
-    fn py_get_lambda_dc(&self) -> f64 {
-        self.lambda_dc
-    }
-
-    #[pyo3(name = "set_lambda_dc")]
-    fn py_set_lambda_dc(&mut self, lambda_dc: f64) -> PyResult<()> {
-        self.set_lambda_dc(lambda_dc).map_err(value_err)
-    }
-
-    #[pyo3(name = "get_stop")]
-    fn py_get_stop(&self) -> f64 {
-        self.stop
-    }
-
-    #[pyo3(name = "set_stop")]
-    fn py_set_stop(&mut self, stop: f64) -> PyResult<()> {
-        self.set_stop(stop).map_err(value_err)
-    }
-
-    #[pyo3(name = "get_sample_rate")]
-    fn py_get_sample_rate(&self) -> i32 {
-        self.sample_rate
-    }
-
-    #[pyo3(name = "set_sample_rate")]
-    fn py_set_sample_rate(&mut self, sample_rate: i32) -> PyResult<()> {
-        self.set_sample_rate(sample_rate).map_err(value_err)
-    }
-
-    #[getter(_a)]
-    fn py_a(&self, py: Python<'_>) -> Option<PyObject> {
-        child_object(py, &self.a)
-    }
-
-    #[getter(_on)]
-    fn py_on_attr(&self) -> bool {
-        self.on
-    }
-}
-
 // ===========================================================================
 // FixedAttenuate
 // ===========================================================================
 
 /// Fixed attenuation element
-#[pyclass(subclass, module = "sonor")]
 pub struct FixedAttenuate {
     a: Option<Box<dyn AudioElement>>,
     name: String,
@@ -1042,7 +835,6 @@ pub struct FixedAttenuate {
 pub type FixedAttenuateRust = FixedAttenuate;
 
 rust_api!(FixedAttenuate);
-py_element_methods!(FixedAttenuate);
 
 impl FixedAttenuate {
     pub fn new(a: Option<Box<dyn AudioElement>>, name: Option<String>, scale: f64) -> Self {
@@ -1056,6 +848,11 @@ impl FixedAttenuate {
     /// Alias of [`FixedAttenuate::new`].
     pub fn new_rust(a: Option<Box<dyn AudioElement>>, name: Option<String>, scale: f64) -> Self {
         Self::new(a, name, scale)
+    }
+
+    /// The input.
+    pub fn a(&self) -> Option<&dyn AudioElement> {
+        self.a.as_deref()
     }
 
     pub fn set_a(&mut self, a: Box<dyn AudioElement>) {
@@ -1134,26 +931,6 @@ impl AudioElement for FixedAttenuate {
             results.insert("a".to_string(), a.msg_value(msg)?);
         }
         Ok(named(&name, results))
-    }
-}
-
-#[pymethods]
-impl FixedAttenuate {
-    #[new]
-    #[pyo3(signature = (a=None, name=None, scale=1.0))]
-    fn py_new(a: Option<&PyAny>, name: Option<String>, scale: f64) -> PyResult<Self> {
-        Ok(Self::new(PyElement::opt_child(a, Self::TYPE)?, name, scale))
-    }
-
-    #[pyo3(name = "set_a")]
-    fn py_set_a(&mut self, a: &PyAny) -> PyResult<()> {
-        self.a = Some(PyElement::child(a, Self::TYPE)?);
-        Ok(())
-    }
-
-    #[getter(_a)]
-    fn py_a(&self, py: Python<'_>) -> Option<PyObject> {
-        child_object(py, &self.a)
     }
 }
 

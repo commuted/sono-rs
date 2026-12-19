@@ -12,11 +12,8 @@ use crate::io_elements::{DeviceInputElement, WAVFileElement};
 use crate::modulation::{EnvelopedElement, FrequencyModulation, ADSR, LFO};
 use crate::oscillators::{SawtoothElement, SquareElement, WhiteNoiseElement};
 use crate::protocol::AudioElement;
-use crate::pybridge::{self, is_element, py_node_methods, py_to_value, value_err, PyElement};
 use crate::value::{arg_str, auto_name, flat_protocol, name_or_auto, named, run_commands};
 use indexmap::IndexMap;
-use pyo3::prelude::*;
-use pyo3::types::PyDict;
 use serde_json::{json, Value};
 use std::error::Error;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -26,32 +23,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 // ===========================================================================
 
 /// How `make_a_chord` combines the notes of a chord.
-#[pyclass(module = "sonor")]
 #[allow(clippy::upper_case_acronyms)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MixType {
     #[default]
     SUM,
     MIX,
-}
-
-#[pymethods]
-impl MixType {
-    #[getter]
-    fn name(&self) -> &'static str {
-        match self {
-            MixType::SUM => "SUM",
-            MixType::MIX => "MIX",
-        }
-    }
-
-    #[getter]
-    fn value(&self) -> &'static str {
-        match self {
-            MixType::SUM => "SumElements",
-            MixType::MIX => "MixElements",
-        }
-    }
 }
 
 fn note_offset(note: &str) -> Option<i32> {
@@ -190,7 +167,8 @@ fn parse_omit(quality: &str) -> (String, Vec<i32>) {
 ///
 /// With `strict`, an unknown root or chord type is an error. Otherwise, as in
 /// sono, an unknown root counts as C and an unknown type as a single note.
-fn chord_dump(
+#[doc(hidden)]
+pub fn chord_dump(
     octave: i32,
     root: &str,
     quality: &str,
@@ -281,16 +259,13 @@ type Child = Box<dyn AudioElement>;
 /// An element reconstructed from its dump, before boxing.
 macro_rules! node_enum {
     ($($t:ident),+) => {
+        #[doc(hidden)]
         #[allow(clippy::large_enum_variant, clippy::upper_case_acronyms)]
-        enum Node { $($t($t)),+ }
+        pub enum Node { $($t($t)),+ }
 
         impl Node {
             fn into_child(self) -> Child {
                 match self { $(Node::$t(e) => Box::new(e)),+ }
-            }
-
-            fn into_object(self, py: Python<'_>) -> PyResult<PyObject> {
-                Ok(match self { $(Node::$t(e) => Py::new(py, e)?.into_py(py)),+ })
             }
         }
     };
@@ -352,7 +327,8 @@ impl<'a> Fields<'a> {
 }
 
 /// Construct the node described by `dump`, using `child` for its children.
-fn build_node(
+#[doc(hidden)]
+pub fn build_node(
     dump: &Value,
     child: &mut dyn FnMut(&Value) -> Result<Child, String>,
 ) -> Result<Node, String> {
@@ -496,16 +472,6 @@ pub fn element_from_dump(dump: &Value) -> Result<Box<dyn AudioElement>, String> 
     Ok(native_node(dump)?.into_child())
 }
 
-/// Like [`element_from_dump`], but every node is a Python object, so that
-/// Python code can inspect and modify the tree.
-pub(crate) fn object_from_dump(py: Python<'_>, dump: &Value) -> PyResult<PyObject> {
-    let node = build_node(dump, &mut |child| {
-        let object = object_from_dump(py, child).map_err(|e| e.value(py).to_string())?;
-        Ok(Box::new(PyElement::new(object.as_ref(py))))
-    });
-    node.map_err(value_err)?.into_object(py)
-}
-
 // ===========================================================================
 // Chord
 // ===========================================================================
@@ -600,15 +566,12 @@ fn lock(note: &SharedVoice) -> MutexGuard<'_, Voice> {
 /// still sounding fades the old sound out while the new one fades in; call
 /// `set_off()` first to start without it, for example when rendering the same
 /// chord to several files.
-#[pyclass(subclass, module = "sonor")]
 #[derive(Clone)]
 pub struct Chord {
     name: String,
     note: Option<SharedVoice>,
     identity: Arc<()>,
 }
-
-py_node_methods!(Chord);
 
 impl std::fmt::Debug for Chord {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -713,37 +676,25 @@ impl Chord {
     }
 
     /// True if both are handles to the same chord.
-    pub(crate) fn same(&self, other: &Chord) -> bool {
+    #[doc(hidden)]
+    pub fn same(&self, other: &Chord) -> bool {
         Arc::ptr_eq(&self.identity, &other.identity)
     }
 
     /// Start the chord, fading out what it was still playing at `level`.
-    pub(crate) fn start(&mut self, level: f64) {
+    #[doc(hidden)]
+    pub fn start(&mut self, level: f64) {
         if let Some(note) = &self.note {
             lock(note).start(level);
         }
     }
 
-    fn set_note_object(&mut self, note: Option<&PyAny>) -> PyResult<()> {
-        self.note = match note {
-            None => None,
-            Some(note) if !is_element(note) => {
-                return Err(value_err(
-                    "object assignment to Chord has no attribute sample()",
-                ))
-            }
-            Some(note) => match note.extract::<PyRef<'_, Chord>>() {
-                // A chord as note means: play what that chord plays
-                Ok(chord) => chord.note.as_ref().map(|voice| {
-                    match lock(voice).element.py_object(note.py()) {
-                        Some(element) => share(Box::new(PyElement::new(element.as_ref(note.py())))),
-                        None => voice.clone(),
-                    }
-                }),
-                Err(_) => Some(share(Box::new(PyElement::new(note)))),
-            },
-        };
-        Ok(())
+    /// Run `f` on the element this chord plays.
+    #[doc(hidden)]
+    pub fn with_element<R>(&self, f: impl FnOnce(&dyn AudioElement) -> R) -> Option<R> {
+        self.note
+            .as_ref()
+            .map(|note| f(lock(note).element.as_ref()))
     }
 }
 
@@ -824,118 +775,14 @@ impl AudioElement for Chord {
     }
 }
 
-#[pymethods]
-impl Chord {
-    #[new]
-    #[pyo3(signature = (note=None, name=None))]
-    fn py_new(note: Option<&PyAny>, name: Option<String>) -> PyResult<Self> {
-        let mut chord = Chord::new();
-        chord.set_note_object(note)?;
-        chord.name = name_or_auto(name, Self::TYPE);
-        Ok(chord)
-    }
-
-    #[classattr]
-    #[allow(non_snake_case)]
-    fn MixType(py: Python<'_>) -> PyObject {
-        py.get_type::<MixType>().into_py(py)
-    }
-
-    #[pyo3(name = "set_name")]
-    fn py_set_name(&mut self, name: String) {
-        self.name = name;
-    }
-
-    #[pyo3(name = "get_note")]
-    fn py_get_note(&self, py: Python<'_>) -> Option<PyObject> {
-        self.note
-            .as_ref()
-            .and_then(|n| lock(n).element.py_object(py))
-    }
-
-    #[getter(_a)]
-    fn py_a(&self, py: Python<'_>) -> Option<PyObject> {
-        self.py_get_note(py)
-    }
-
-    #[pyo3(name = "set_note", signature = (note))]
-    fn py_set_note(&mut self, note: Option<&PyAny>) -> PyResult<()> {
-        self.set_note_object(note)
-    }
-
-    #[pyo3(name = "set_a", signature = (note))]
-    fn py_set_a(&mut self, note: Option<&PyAny>) -> PyResult<()> {
-        self.set_note_object(note)
-    }
-
-    /// Return a new Chord for `(octave, root, chord_type)`.
-    #[pyo3(name = "make_a_chord", signature = (chord, mix=None, pluck=true))]
-    fn py_make_a_chord(
-        &self,
-        py: Python<'_>,
-        chord: (i32, String, String),
-        mix: Option<&PyAny>,
-        pluck: bool,
-    ) -> PyResult<Chord> {
-        chord_object(py, &chord, mix, pluck)
-    }
-
-    /// Rebuild this chord from a dump, replacing its name and note.
-    fn note_factory_hier_db(&mut self, py: Python<'_>, data: &PyAny) -> PyResult<()> {
-        let object = object_from_dump(py, &py_to_value(data)?)?;
-        let object = object.as_ref(py);
-        self.name = object.call_method0("get_name")?.extract()?;
-        self.set_note_object(Some(object))
-    }
-}
-
-fn chord_object(
-    py: Python<'_>,
-    (octave, root, quality): &(i32, String, String),
-    mix: Option<&PyAny>,
-    pluck: bool,
-) -> PyResult<Chord> {
-    let mix = match mix {
-        None => MixType::SUM,
-        Some(mix) => mix.extract().map_err(|_| value_err("Invalid mix type"))?,
-    };
-    let dump = chord_dump(*octave, root, quality, mix, pluck, false).map_err(value_err)?;
-    let mut chord = Chord::new();
-    chord.set_note_object(Some(object_from_dump(py, &dump)?.as_ref(py)))?;
-    chord.name = format!("{}{}{}", octave, root, quality);
-    Ok(chord)
-}
-
 // ===========================================================================
 // Instrument
 // ===========================================================================
 
-enum InstrumentNote {
-    Chord(Chord),
-    Object(PyElement),
-}
-
-impl InstrumentNote {
-    fn element(&self) -> &dyn AudioElement {
-        match self {
-            InstrumentNote::Chord(chord) => chord,
-            InstrumentNote::Object(object) => object,
-        }
-    }
-
-    fn element_mut(&mut self) -> &mut dyn AudioElement {
-        match self {
-            InstrumentNote::Chord(chord) => chord,
-            InstrumentNote::Object(object) => object,
-        }
-    }
-}
-
 /// Named, ordered collection of chords
-#[pyclass(subclass, module = "sonor")]
 pub struct Instrument {
     name: String,
-    notes: IndexMap<String, InstrumentNote>,
+    notes: IndexMap<String, Chord>,
 }
 
 impl Instrument {
@@ -957,7 +804,7 @@ impl Instrument {
 
     /// Add a chord under `name`, replacing any previous one.
     pub fn add_note(&mut self, note: Chord, name: String) {
-        self.notes.insert(name, InstrumentNote::Chord(note));
+        self.notes.insert(name, note);
     }
 
     /// Get a handle to a chord by name (see [`Chord`] on cloning).
@@ -972,18 +819,12 @@ impl Instrument {
 
     /// Get a chord by name
     pub fn get_chord(&self, name: &str) -> Option<&Chord> {
-        match self.notes.get(name) {
-            Some(InstrumentNote::Chord(chord)) => Some(chord),
-            _ => None,
-        }
+        self.notes.get(name)
     }
 
     /// Get a mutable chord by name
     pub fn get_chord_mut(&mut self, name: &str) -> Option<&mut Chord> {
-        match self.notes.get_mut(name) {
-            Some(InstrumentNote::Chord(chord)) => Some(chord),
-            _ => None,
-        }
+        self.notes.get_mut(name)
     }
 
     /// Names of all notes, in the order they were added.
@@ -1019,7 +860,7 @@ impl Instrument {
     pub fn dump_value(&self) -> Value {
         let mut dump = json!({"get_type": Self::TYPE, "get_name": self.name});
         for (key, note) in &self.notes {
-            dump[key.as_str()] = note.element().dump_value();
+            dump[key.as_str()] = note.dump_value();
         }
         dump
     }
@@ -1028,171 +869,46 @@ impl Instrument {
     ///
     /// Fails without changes if a name is taken and `force` is false.
     pub fn instrument_factory(&mut self, dump: &Value, force: bool) -> Result<(), String> {
-        let chords = self.chords_in_dump(dump, force)?;
+        let taken = |name: &str| self.notes.contains_key(name);
+        let chords = chords_in_dump(dump, if force { None } else { Some(&taken) })?;
         for (key, value) in chords {
             let chord = Chord::from_dump(value)?;
             self.add_note(chord, key.to_string());
         }
         Ok(())
     }
+}
 
-    fn chords_in_dump<'a>(
-        &self,
-        dump: &'a Value,
-        force: bool,
-    ) -> Result<Vec<(&'a str, &'a Value)>, String> {
-        if dump["get_type"] != Self::TYPE {
-            return Err("instrument_factory requires type 'Instrument' at top".to_string());
-        }
-        let mut chords = Vec::new();
-        for (key, value) in dump.as_object().into_iter().flatten() {
-            if key == "get_name" || key == "get_type" || value["get_type"] != Chord::TYPE {
-                continue;
-            }
-            if !force && self.notes.contains_key(key) {
-                return Err(format!(
-                    "instrument_factory Chord collision for '{}', use force to replace",
-                    key
-                ));
-            }
-            chords.push((key.as_str(), value));
-        }
-        Ok(chords)
+/// The chords in an instrument dump, with their names.
+///
+/// With `taken`, fails if a name is already in use.
+#[doc(hidden)]
+pub fn chords_in_dump<'a>(
+    dump: &'a Value,
+    taken: Option<&dyn Fn(&str) -> bool>,
+) -> Result<Vec<(&'a str, &'a Value)>, String> {
+    if dump["get_type"] != Instrument::TYPE {
+        return Err("instrument_factory requires type 'Instrument' at top".to_string());
     }
-
-    fn add_object(&mut self, note: &PyAny, name: Option<String>) -> PyResult<()> {
-        if !is_element(note) {
-            return Err(value_err(
-                "object assignment as Chord has no attribute sample()",
+    let mut chords = Vec::new();
+    for (key, value) in dump.as_object().into_iter().flatten() {
+        if key == "get_name" || key == "get_type" || value["get_type"] != Chord::TYPE {
+            continue;
+        }
+        if taken.is_some_and(|taken| taken(key)) {
+            return Err(format!(
+                "instrument_factory Chord collision for '{}', use force to replace",
+                key
             ));
         }
-        let key = match name.filter(|n| !n.is_empty()) {
-            Some(name) => name,
-            None => note.call_method0("get_name")?.extract()?,
-        };
-        self.notes
-            .insert(key, InstrumentNote::Object(PyElement::new(note)));
-        Ok(())
+        chords.push((key.as_str(), value));
     }
+    Ok(chords)
 }
 
 impl Default for Instrument {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-#[pymethods]
-impl Instrument {
-    #[new]
-    #[pyo3(signature = (instrument=None, name=None))]
-    fn py_new(instrument: Option<&PyDict>, name: Option<String>) -> PyResult<Self> {
-        let mut result = Self::new_with_name(name_or_auto(name, Self::TYPE));
-        for (key, note) in instrument.into_iter().flatten() {
-            let key = key.extract()?;
-            result
-                .notes
-                .insert(key, InstrumentNote::Object(PyElement::new(note)));
-        }
-        Ok(result)
-    }
-
-    #[pyo3(name = "get_type")]
-    fn py_get_type(&self) -> &'static str {
-        Self::TYPE
-    }
-
-    #[pyo3(name = "get_name")]
-    fn py_get_name(&self) -> &str {
-        &self.name
-    }
-
-    #[getter(_name)]
-    fn py_name_attr(&self) -> &str {
-        &self.name
-    }
-
-    #[pyo3(name = "get_note_lst")]
-    fn py_get_note_lst(&self) -> Vec<String> {
-        self.get_note_lst()
-    }
-
-    #[pyo3(name = "add_note", signature = (note, name=None))]
-    fn py_add_note(&mut self, note: &PyAny, name: Option<String>) -> PyResult<()> {
-        self.add_object(note, name)
-    }
-
-    #[pyo3(name = "get_note")]
-    fn py_get_note(&self, py: Python<'_>, note: &str) -> PyResult<Option<PyObject>> {
-        Ok(match self.notes.get(note) {
-            None => None,
-            Some(InstrumentNote::Object(object)) => Some(object.object().clone_ref(py)),
-            Some(InstrumentNote::Chord(chord)) => Some(Py::new(py, chord.clone())?.into_py(py)),
-        })
-    }
-
-    #[pyo3(name = "make_from_chords", signature = (chords_lst, mix=None, pluck=true))]
-    fn py_make_from_chords(
-        &mut self,
-        py: Python<'_>,
-        chords_lst: Vec<(i32, String, String)>,
-        mix: Option<&PyAny>,
-        pluck: bool,
-    ) -> PyResult<()> {
-        for spec in &chords_lst {
-            let chord = Py::new(py, chord_object(py, spec, mix, pluck)?)?;
-            self.add_object(chord.as_ref(py), None)?;
-        }
-        Ok(())
-    }
-
-    #[pyo3(name = "msg")]
-    fn py_msg(&mut self, py: Python<'_>, msg: &PyAny) -> PyResult<PyObject> {
-        let msg = py_to_value(msg)?;
-        let results = run_commands(&self.name, &msg, |cmd, _| {
-            Ok(match cmd {
-                "get_name" => Some(json!(self.name)),
-                "get_type" => Some(json!(Self::TYPE)),
-                "get_note_lst" => Some(json!(self.get_note_lst())),
-                _ => None,
-            })
-        })
-        .map_err(value_err)?;
-        let mut results = named(&self.name, results);
-        // Like sono, only forward messages that address the instrument itself
-        if msg.get(&self.name).is_some() {
-            for (key, note) in &mut self.notes {
-                let result = note.element_mut().msg_value(&msg);
-                pybridge::check()?;
-                results[key.as_str()] = result.map_err(value_err)?;
-            }
-        }
-        pybridge::value_to_py(py, &results)
-    }
-
-    #[pyo3(name = "dump")]
-    fn py_dump(&self, py: Python<'_>) -> PyResult<PyObject> {
-        let dump = self.dump_value();
-        pybridge::check()?;
-        pybridge::value_to_py(py, &dump)
-    }
-
-    #[pyo3(name = "instrument_factory", signature = (instr_dump, force=true))]
-    fn py_instrument_factory(
-        &mut self,
-        py: Python<'_>,
-        instr_dump: &PyAny,
-        force: bool,
-    ) -> PyResult<()> {
-        let dump = py_to_value(instr_dump)?;
-        let mut chords = Vec::new();
-        for (key, value) in self.chords_in_dump(&dump, force).map_err(value_err)? {
-            chords.push((key.to_string(), object_from_dump(py, value)?));
-        }
-        for (key, chord) in chords {
-            self.add_object(chord.as_ref(py), Some(key))?;
-        }
-        Ok(())
     }
 }
 

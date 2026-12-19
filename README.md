@@ -4,8 +4,8 @@
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 [![Rust Version](https://img.shields.io/badge/rust-1.70%2B-orange.svg)](https://www.rust-lang.org)
 
-High-performance audio synthesis library with Python bindings via PyO3. The crate and the Python
-package are called `sonor`.
+High-performance audio synthesis library in Rust, with an optional Python package. Both are called
+`sonor`. Rust programs do not need Python.
 
 This is a Rust port of the [sono](https://github.com/commuted/sono) audio synthesis library, providing zero-cost abstractions for real-time audio generation with optional Python bindings.
 
@@ -158,7 +158,7 @@ From Python, most of the time goes into calling `sample()` once per sample.
 ### Prerequisites
 
 - Rust 1.70 or later
-- Python 3.10 to 3.12, also for building the Rust library, which includes the Python bindings
+- Python 3.10 to 3.12, only for the Python package
 - ALSA development libraries (Linux, for real-time audio)
 
 ### Building
@@ -170,7 +170,7 @@ cargo build --release
 # Build with real-time audio support
 cargo build --release --features realtime-audio
 
-# Build Python bindings
+# Build the Python package
 maturin develop
 
 # Run tests (see CONTRIBUTING.md for the comparison with sono)
@@ -191,6 +191,7 @@ sono-rs/
 │   ├── sequencer.rs      # Event sequencing
 │   ├── util.rs           # Utilities
 │   └── protocol.rs       # Trait definitions
+├── sonor-python/         # Crate with the Python classes, which wrap those in src/
 ├── python/sonor/         # Python package
 ├── tests/                # Rust tests
 ├── examples/             # Example programs

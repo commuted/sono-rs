@@ -13,7 +13,7 @@ Example usage:
 """
 
 from .protocol import AudioElement, ModulationSource
-from .sonor import (
+from ._sonor import (
     ADSR,
     BiquadFilter,
     Channel,

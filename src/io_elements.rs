@@ -6,15 +6,12 @@
 
 use crate::elements::check_sample_rate;
 use crate::protocol::AudioElement;
-use crate::pybridge::{defer, py_element_methods, value_err};
 use crate::resample::resample;
 use crate::value::{
     arg_bool, arg_f64, arg_i32, flat_protocol, name_or_auto, named, round_half_even, run_commands,
     rust_api,
 };
 use hound::{SampleFormat, WavReader};
-use pyo3::exceptions::{PyFileNotFoundError, PyOSError};
-use pyo3::prelude::*;
 use serde_json::{json, Value};
 use std::io::Read;
 
@@ -75,7 +72,6 @@ pub(crate) fn mix_to_mono(samples: Vec<f64>, channels: usize) -> Vec<f64> {
 ///
 /// The header is checked on construction; samples are loaded and converted to
 /// the target sample rate by the first `set_on()`.
-#[pyclass(subclass, module = "sonor")]
 #[derive(Clone)]
 pub struct WAVFileElement {
     name: String,
@@ -89,10 +85,10 @@ pub struct WAVFileElement {
     position: usize,
     file_sample_rate: u32,
     resample_ratio: f64,
+    error: Option<String>,
 }
 
 rust_api!(WAVFileElement);
-py_element_methods!(WAVFileElement);
 
 impl WAVFileElement {
     pub fn new(
@@ -123,6 +119,7 @@ impl WAVFileElement {
             position: 0,
             file_sample_rate: spec.sample_rate,
             resample_ratio: spec.sample_rate as f64 / sample_rate as f64,
+            error: None,
         })
     }
 
@@ -149,7 +146,7 @@ impl WAVFileElement {
     /// Load the samples now instead of on the first `set_on()`.
     ///
     /// `set_on()` cannot report a file that became unreadable since
-    /// construction (it plays silence); this can.
+    /// construction: it plays silence, see [`WAVFileElement::take_error`].
     pub fn load_samples(&mut self) -> Result<(), String> {
         if self.file_samples.is_empty() {
             let reader = Self::open(&self.filepath)?;
@@ -178,10 +175,22 @@ impl WAVFileElement {
         }
     }
 
-    fn load_or_defer(&mut self) {
+    fn load_or_note_error(&mut self) {
         if let Err(error) = self.load_samples() {
-            defer(PyOSError::new_err(error));
+            self.error = Some(error);
         }
+    }
+
+    /// Why the file could not be loaded when it was last needed, if so.
+    ///
+    /// The error is reported once.
+    pub fn take_error(&mut self) -> Option<String> {
+        self.error.take()
+    }
+
+    /// Ratio of the sample rate of the file to the target sample rate.
+    pub fn get_resample_ratio(&self) -> f64 {
+        self.resample_ratio
     }
 
     pub fn reset(&mut self) {
@@ -195,7 +204,7 @@ impl WAVFileElement {
 
     /// Duration in samples at the target sample rate.
     pub fn get_duration(&mut self) -> usize {
-        self.load_or_defer();
+        self.load_or_note_error();
         self.playable().len()
     }
 
@@ -259,7 +268,7 @@ impl AudioElement for WAVFileElement {
     }
 
     fn set_on(&mut self) {
-        self.load_or_defer();
+        self.load_or_note_error();
         self.position = 0;
         self.on = true;
     }
@@ -323,85 +332,6 @@ impl AudioElement for WAVFileElement {
     }
 }
 
-#[pymethods]
-impl WAVFileElement {
-    #[new]
-    #[pyo3(signature = (filepath, r#loop=false, sample_rate=44100, name=None, scale=1.0))]
-    fn py_new(
-        filepath: std::path::PathBuf,
-        r#loop: bool,
-        sample_rate: i32,
-        name: Option<String>,
-        scale: f64,
-    ) -> PyResult<Self> {
-        let path = filepath.to_string_lossy();
-        Self::new(&path, r#loop, sample_rate, name, scale).map_err(|e| {
-            if filepath.exists() {
-                value_err(e)
-            } else {
-                PyFileNotFoundError::new_err(e)
-            }
-        })
-    }
-
-    #[pyo3(name = "reset")]
-    fn py_reset(&mut self) {
-        self.reset();
-    }
-
-    #[pyo3(name = "get_position")]
-    fn py_get_position(&self) -> usize {
-        self.position
-    }
-
-    #[pyo3(name = "get_duration")]
-    fn py_get_duration(&mut self) -> PyResult<usize> {
-        let duration = self.get_duration();
-        crate::pybridge::check()?;
-        Ok(duration)
-    }
-
-    #[pyo3(name = "is_finished")]
-    fn py_is_finished(&self) -> bool {
-        self.is_finished()
-    }
-
-    #[pyo3(name = "get_filepath")]
-    fn py_get_filepath(&self) -> &str {
-        &self.filepath
-    }
-
-    #[pyo3(name = "get_loop")]
-    fn py_get_loop(&self) -> bool {
-        self.looping
-    }
-
-    #[pyo3(name = "set_loop")]
-    fn py_set_loop(&mut self, r#loop: bool) {
-        self.looping = r#loop;
-    }
-
-    #[pyo3(name = "get_sample_rate")]
-    fn py_get_sample_rate(&self) -> i32 {
-        self.sample_rate
-    }
-
-    #[pyo3(name = "set_sample_rate")]
-    fn py_set_sample_rate(&mut self, sample_rate: i32) -> PyResult<()> {
-        self.set_sample_rate_rust(sample_rate).map_err(value_err)
-    }
-
-    #[getter(_on)]
-    fn py_on_attr(&self) -> bool {
-        self.on
-    }
-
-    #[getter(_resample_ratio)]
-    fn py_resample_ratio(&self) -> f64 {
-        self.resample_ratio
-    }
-}
-
 // ===========================================================================
 // DeviceInputElement
 // ===========================================================================
@@ -410,7 +340,6 @@ impl WAVFileElement {
 ///
 /// Has the full element interface but captures nothing and returns silence,
 /// exactly like sono's DeviceInputElement.
-#[pyclass(subclass, module = "sonor")]
 #[derive(Clone, Debug)]
 pub struct DeviceInputElement {
     name: String,
@@ -422,7 +351,6 @@ pub struct DeviceInputElement {
 }
 
 rust_api!(DeviceInputElement);
-py_element_methods!(DeviceInputElement);
 
 impl DeviceInputElement {
     pub fn new(
@@ -540,45 +468,5 @@ impl AudioElement for DeviceInputElement {
             Ok(None)
         })?;
         Ok(named(&name, results))
-    }
-}
-
-#[pymethods]
-impl DeviceInputElement {
-    #[new]
-    #[pyo3(signature = (device_id=0, sample_rate=44100, channels=1, name=None, scale=1.0))]
-    fn py_new(
-        device_id: i32,
-        sample_rate: i32,
-        channels: i32,
-        name: Option<String>,
-        scale: f64,
-    ) -> PyResult<Self> {
-        Self::new(device_id, sample_rate, channels, name, scale).map_err(value_err)
-    }
-
-    #[pyo3(name = "get_device_id")]
-    fn py_get_device_id(&self) -> i32 {
-        self.device_id
-    }
-
-    #[pyo3(name = "get_channels")]
-    fn py_get_channels(&self) -> i32 {
-        self.channels
-    }
-
-    #[pyo3(name = "get_sample_rate")]
-    fn py_get_sample_rate(&self) -> i32 {
-        self.sample_rate
-    }
-
-    #[pyo3(name = "set_sample_rate")]
-    fn py_set_sample_rate(&mut self, sample_rate: i32) -> PyResult<()> {
-        self.set_sample_rate_rust(sample_rate).map_err(value_err)
-    }
-
-    #[getter(_on)]
-    fn py_on_attr(&self) -> bool {
-        self.on
     }
 }

@@ -5,11 +5,9 @@
 
 use crate::elements::{check_sample_rate, dump_child};
 use crate::protocol::AudioElement;
-use crate::pybridge::{child_object, py_element_methods, value_err, PyElement};
 use crate::value::{
     arg_f64, arg_i32, arg_str, flat_protocol, name_or_auto, named, run_commands, rust_api,
 };
-use pyo3::prelude::*;
 use serde_json::{json, Value};
 use std::f64::consts::PI;
 
@@ -52,7 +50,6 @@ impl FilterType {
 }
 
 /// Biquad (2nd-order IIR) filter, Direct Form I
-#[pyclass(subclass, module = "sonor")]
 pub struct BiquadFilter {
     name: String,
     source: Option<Box<dyn AudioElement>>,
@@ -77,7 +74,6 @@ pub struct BiquadFilter {
 }
 
 rust_api!(BiquadFilter);
-py_element_methods!(BiquadFilter);
 
 impl BiquadFilter {
     #[allow(clippy::too_many_arguments)]
@@ -233,6 +229,21 @@ impl BiquadFilter {
         y0 * self.scale
     }
 
+    /// The element being filtered.
+    pub fn source(&self) -> Option<&dyn AudioElement> {
+        self.source.as_deref()
+    }
+
+    /// Filter coefficients `[b0, b1, b2, a1, a2]`.
+    pub fn coefficients(&self) -> [f64; 5] {
+        [self.b0, self.b1, self.b2, self.a1, self.a2]
+    }
+
+    /// The last two inputs and outputs, `[x1, x2, y1, y2]`.
+    pub fn state(&self) -> [f64; 4] {
+        [self.x1, self.x2, self.y1, self.y2]
+    }
+
     pub fn get_filter_type(&self) -> &'static str {
         self.filter_type.name()
     }
@@ -382,125 +393,5 @@ impl AudioElement for BiquadFilter {
             results.insert("source".to_string(), source.msg_value(msg)?);
         }
         Ok(named(&name, results))
-    }
-}
-
-#[pymethods]
-impl BiquadFilter {
-    #[new]
-    #[pyo3(signature = (source, filter_type="lowpass", cutoff=1000.0, q=0.707, gain=0.0, sample_rate=44100, name=None))]
-    fn py_new(
-        source: Option<&PyAny>,
-        filter_type: &str,
-        cutoff: f64,
-        q: f64,
-        gain: f64,
-        sample_rate: i32,
-        name: Option<String>,
-    ) -> PyResult<Self> {
-        let source = source.map(|s| Box::new(PyElement::new(s)) as Box<dyn AudioElement>);
-        Self::new(source, filter_type, cutoff, q, gain, sample_rate, name, 1.0).map_err(value_err)
-    }
-
-    #[pyo3(name = "get_filter_type")]
-    fn py_get_filter_type(&self) -> &'static str {
-        self.filter_type.name()
-    }
-
-    #[pyo3(name = "set_filter_type")]
-    fn py_set_filter_type(&mut self, filter_type: &str) -> PyResult<()> {
-        self.set_filter_type_rust(filter_type).map_err(value_err)
-    }
-
-    #[pyo3(name = "get_cutoff")]
-    fn py_get_cutoff(&self) -> f64 {
-        self.cutoff
-    }
-
-    #[pyo3(name = "set_cutoff")]
-    fn py_set_cutoff(&mut self, cutoff: f64) -> PyResult<()> {
-        self.set_cutoff_rust(cutoff).map_err(value_err)
-    }
-
-    #[pyo3(name = "get_q")]
-    fn py_get_q(&self) -> f64 {
-        self.q
-    }
-
-    #[pyo3(name = "set_q")]
-    fn py_set_q(&mut self, q: f64) -> PyResult<()> {
-        self.set_q_rust(q).map_err(value_err)
-    }
-
-    #[pyo3(name = "get_gain")]
-    fn py_get_gain(&self) -> f64 {
-        self.gain
-    }
-
-    #[pyo3(name = "set_gain")]
-    fn py_set_gain(&mut self, gain: f64) {
-        self.set_gain_rust(gain);
-    }
-
-    #[pyo3(name = "get_sample_rate")]
-    fn py_get_sample_rate(&self) -> i32 {
-        self.sample_rate
-    }
-
-    #[pyo3(name = "set_sample_rate")]
-    fn py_set_sample_rate(&mut self, sample_rate: i32) -> PyResult<()> {
-        self.set_sample_rate_rust(sample_rate).map_err(value_err)
-    }
-
-    #[getter(_source)]
-    fn py_source(&self, py: Python<'_>) -> Option<PyObject> {
-        child_object(py, &self.source)
-    }
-
-    // Filter memory and coefficients, under sono's attribute names
-
-    #[getter(_x1)]
-    fn py_x1(&self) -> f64 {
-        self.x1
-    }
-
-    #[getter(_x2)]
-    fn py_x2(&self) -> f64 {
-        self.x2
-    }
-
-    #[getter(_y1)]
-    fn py_y1(&self) -> f64 {
-        self.y1
-    }
-
-    #[getter(_y2)]
-    fn py_y2(&self) -> f64 {
-        self.y2
-    }
-
-    #[getter(_b0)]
-    fn py_b0(&self) -> f64 {
-        self.b0
-    }
-
-    #[getter(_b1)]
-    fn py_b1(&self) -> f64 {
-        self.b1
-    }
-
-    #[getter(_b2)]
-    fn py_b2(&self) -> f64 {
-        self.b2
-    }
-
-    #[getter(_a1)]
-    fn py_a1(&self) -> f64 {
-        self.a1
-    }
-
-    #[getter(_a2)]
-    fn py_a2(&self) -> f64 {
-        self.a2
     }
 }

@@ -32,6 +32,6 @@ dev = [
 ]
 
 [tool.maturin]
+manifest-path = "sonor-python/Cargo.toml"
 python-source = "python"
-module-name = "sonor"
-features = ["extension-module"]
+module-name = "sonor._sonor"

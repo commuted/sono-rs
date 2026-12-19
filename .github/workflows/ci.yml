@@ -23,11 +23,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      
       - name: Install Rust
         uses: dtolnay/rust-toolchain@master
         with:
@@ -55,10 +50,8 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       
-      # Not --all-features: extension-module is for building the Python package,
-      # and programs do not link with it
       - name: Run tests
-        run: cargo test --features realtime-audio --verbose
+        run: cargo test --all-features --verbose
       
       - name: Run tests (no default features)
         run: cargo test --no-default-features --verbose
@@ -97,7 +90,11 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       
       - name: Run clippy
-        run: cargo clippy --all-targets --features realtime-audio -- -D warnings
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      
+      # Python belongs into sonor-python. Rust programs must not need it
+      - name: Check that the sonor crate is free of Python
+        run: if cargo tree -p sonor -e normal | grep pyo3; then exit 1; fi
 
   build:
     name: Build
@@ -108,11 +105,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
       
@@ -121,10 +113,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       
       - name: Build
-        run: cargo build --release --features realtime-audio
+        run: cargo build --release --all-features
       
       - name: Build examples
-        run: cargo build --examples --features realtime-audio
+        run: cargo build --examples --all-features
 
   python:
     name: Python Bindings
@@ -168,11 +160,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
       
@@ -183,7 +170,7 @@ jobs:
         run: cargo install cargo-tarpaulin
       
       - name: Generate coverage
-        run: cargo tarpaulin --features realtime-audio --workspace --timeout 300 --out xml
+        run: cargo tarpaulin --all-features --timeout 300 --out xml
       
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v4
@@ -198,11 +185,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
       
@@ -212,7 +194,7 @@ jobs:
       # Fails on broken links, too. cargo-deadlinks is no alternative: it stumbles
       # over the documentation that PyO3 generates
       - name: Build documentation
-        run: cargo doc --features realtime-audio --no-deps
+        run: cargo doc --all-features --no-deps
         env:
           RUSTDOCFLAGS: -D warnings
 

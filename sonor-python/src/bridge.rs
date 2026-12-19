@@ -1,24 +1,21 @@
 //! Glue between the Rust element graph and Python objects.
 //!
-//! [`PyElement`] lets any Python object with the element protocol be a child
-//! in a Rust element tree. Objects that are exactly one of this crate's own
-//! classes are sampled natively, without a Python method call.
+//! The classes of this package wrap the types of the `sonor` crate, see
+//! [`Wrapper`]. [`PyElement`] lets any Python object with the element protocol be
+//! a child in a Rust element tree. Objects that are exactly one of this package's
+//! own classes are sampled natively, without a Python method call.
 
-use crate::declick;
 use crate::elements::*;
-use crate::filters::BiquadFilter;
-use crate::io_elements::{DeviceInputElement, WAVFileElement};
-use crate::modulation::{EnvelopedElement, FrequencyModulation, ADSR, LFO};
 use crate::music::Chord;
-use crate::oscillators::{SawtoothElement, SquareElement, WhiteNoiseElement};
-use crate::protocol::AudioElement;
-use crate::value;
 use pyo3::exceptions::{PyRecursionError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pyclass::boolean_struct::False;
 use pyo3::types::{PyBool, PyDict, PyFloat, PyList, PyLong, PyString, PyTuple};
 use pyo3::PyClass;
 use serde_json::{Map, Value};
+use sonor::binding::{find_sample_rate, flat_dump, numeric_msg, NumericMsg};
+use sonor::protocol::AudioElement;
+use std::any::Any;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -48,6 +45,47 @@ pub(crate) fn check() -> PyResult<()> {
 pub(crate) fn value_err(message: impl Into<String>) -> PyErr {
     PyValueError::new_err(message.into())
 }
+
+// ---------------------------------------------------------------------------
+// Wrappers
+// ---------------------------------------------------------------------------
+
+/// A Python class around a type of the `sonor` crate.
+pub(crate) trait Wrapper {
+    type Inner;
+
+    fn inner(&self) -> &Self::Inner;
+    fn inner_mut(&mut self) -> &mut Self::Inner;
+
+    /// Raise what went wrong in the last call, if anything.
+    fn check(&mut self) -> PyResult<()> {
+        check()
+    }
+}
+
+/// Define a Python class that wraps a type of the `sonor` crate.
+macro_rules! wrapper {
+    ($(#[$attr:meta])* $t:ident, $inner:ty $(, $check:item)?) => {
+        $(#[$attr])*
+        #[pyo3::pyclass(subclass, module = "sonor")]
+        pub struct $t(pub(crate) $inner);
+
+        impl $crate::bridge::Wrapper for $t {
+            type Inner = $inner;
+
+            fn inner(&self) -> &$inner {
+                &self.0
+            }
+
+            fn inner_mut(&mut self) -> &mut $inner {
+                &mut self.0
+            }
+
+            $($check)?
+        }
+    };
+}
+pub(crate) use wrapper;
 
 // ---------------------------------------------------------------------------
 // Value conversion
@@ -140,15 +178,22 @@ pub struct PyElement {
     sample_pluck: SampleFn,
 }
 
-fn native_sample<T: AudioElement + PyClass<Frozen = False>>(obj: &PyAny) -> PyResult<f64> {
-    Ok(obj.downcast::<PyCell<T>>()?.try_borrow_mut()?.sample())
+fn native_sample<T>(obj: &PyAny) -> PyResult<f64>
+where
+    T: Wrapper + PyClass<Frozen = False>,
+    T::Inner: AudioElement,
+{
+    let mut element = obj.downcast::<PyCell<T>>()?.try_borrow_mut()?;
+    Ok(AudioElement::sample(element.inner_mut()))
 }
 
-fn native_pluck<T: AudioElement + PyClass<Frozen = False>>(obj: &PyAny) -> PyResult<f64> {
-    Ok(obj
-        .downcast::<PyCell<T>>()?
-        .try_borrow_mut()?
-        .sample_pluck())
+fn native_pluck<T>(obj: &PyAny) -> PyResult<f64>
+where
+    T: Wrapper + PyClass<Frozen = False>,
+    T::Inner: AudioElement,
+{
+    let mut element = obj.downcast::<PyCell<T>>()?.try_borrow_mut()?;
+    Ok(AudioElement::sample_pluck(element.inner_mut()))
 }
 
 fn dynamic_sample(obj: &PyAny) -> PyResult<f64> {
@@ -205,7 +250,7 @@ fn select_sample_fns(obj: &PyAny) -> (SampleFn, SampleFn) {
     (dynamic_sample, dynamic_pluck)
 }
 
-/// True if `obj` is an instance of one of this crate's element classes.
+/// True if `obj` is an instance of one of this package's element classes.
 pub(crate) fn is_element(obj: &PyAny) -> bool {
     for_each_element!(is_any_instance, obj)
 }
@@ -297,12 +342,12 @@ impl AudioElement for PyElement {
         self.attempt(|o| o.call_method0("get_name")?.extract())
     }
 
-    fn msg(&mut self, msg: value::NumericMsg) -> HashMap<String, String> {
-        value::numeric_msg(self, msg)
+    fn msg(&mut self, msg: NumericMsg) -> HashMap<String, String> {
+        numeric_msg(self, msg)
     }
 
     fn dump(&self) -> HashMap<String, String> {
-        value::flat_dump(&self.dump_value())
+        flat_dump(&self.dump_value())
     }
 
     fn dump_value(&self) -> Value {
@@ -337,119 +382,103 @@ impl AudioElement for PyElement {
         // Elements without dump() are fine here, so no error is deferred
         Python::with_gil(|py| {
             let dump = self.obj.as_ref(py).call_method0("dump").ok()?;
-            declick::find_sample_rate(&py_to_value(dump).ok()?)
+            find_sample_rate(&py_to_value(dump).ok()?)
         })
     }
 
-    fn py_object(&self, py: Python<'_>) -> Option<PyObject> {
-        Some(self.obj.clone_ref(py))
+    fn as_any(&self) -> Option<&dyn Any> {
+        Some(self)
     }
 }
 
 /// The Python object of an optional child, or `None`.
-pub(crate) fn child_object(
-    py: Python<'_>,
-    child: &Option<Box<dyn AudioElement>>,
-) -> Option<PyObject> {
-    child.as_ref().and_then(|c| c.py_object(py))
+pub(crate) fn child_object(py: Python<'_>, child: Option<&dyn AudioElement>) -> Option<PyObject> {
+    let element = child?.as_any()?.downcast_ref::<PyElement>()?;
+    Some(element.object().clone_ref(py))
 }
 
 // ---------------------------------------------------------------------------
 // Shared Python methods
 // ---------------------------------------------------------------------------
 
-/// Python-facing methods every node has, including `Chord`.
-macro_rules! py_node_methods {
+/// Python methods every node has, including `Chord`.
+macro_rules! node_methods {
     ($t:ident) => {
-        #[pyo3::pymethods]
+        #[pymethods]
         impl $t {
-            #[pyo3(name = "sample")]
-            fn py_sample(&mut self) -> pyo3::PyResult<f64> {
-                let value = crate::protocol::AudioElement::sample(self);
-                crate::pybridge::check()?;
+            fn sample(&mut self) -> PyResult<f64> {
+                let value = AudioElement::sample(self.inner_mut());
+                self.check()?;
                 Ok(value)
             }
 
-            #[pyo3(name = "sample_pluck")]
-            fn py_sample_pluck(&mut self) -> pyo3::PyResult<f64> {
-                let value = crate::protocol::AudioElement::sample_pluck(self);
-                crate::pybridge::check()?;
+            fn sample_pluck(&mut self) -> PyResult<f64> {
+                let value = AudioElement::sample_pluck(self.inner_mut());
+                self.check()?;
                 Ok(value)
             }
 
-            #[pyo3(name = "set_on")]
-            fn py_set_on(&mut self) -> pyo3::PyResult<()> {
-                crate::protocol::AudioElement::set_on(self);
-                crate::pybridge::check()
+            fn set_on(&mut self) -> PyResult<()> {
+                AudioElement::set_on(self.inner_mut());
+                self.check()
             }
 
-            #[pyo3(name = "set_off")]
-            fn py_set_off(&mut self) -> pyo3::PyResult<()> {
-                crate::protocol::AudioElement::set_off(self);
-                crate::pybridge::check()
+            fn set_off(&mut self) -> PyResult<()> {
+                AudioElement::set_off(self.inner_mut());
+                self.check()
             }
 
-            #[pyo3(name = "get_type")]
-            fn py_get_type(&self) -> &'static str {
-                Self::TYPE
+            fn get_type(&self) -> &'static str {
+                <$t as Wrapper>::Inner::TYPE
             }
 
-            #[pyo3(name = "get_name")]
-            fn py_get_name(&self) -> String {
-                self.name.clone()
+            fn get_name(&self) -> String {
+                AudioElement::get_name(self.inner())
             }
 
-            #[getter(_name)]
-            fn py_name_attr(&self) -> String {
-                self.name.clone()
+            #[getter]
+            fn _name(&self) -> String {
+                self.get_name()
             }
 
-            #[pyo3(name = "dump")]
-            fn py_dump(&self, py: pyo3::Python<'_>) -> pyo3::PyResult<pyo3::PyObject> {
-                let value = crate::protocol::AudioElement::dump_value(self);
-                crate::pybridge::check()?;
-                crate::pybridge::value_to_py(py, &value)
+            fn dump(&self, py: Python<'_>) -> PyResult<PyObject> {
+                let value = AudioElement::dump_value(self.inner());
+                $crate::bridge::check()?;
+                $crate::bridge::value_to_py(py, &value)
             }
 
-            #[pyo3(name = "msg")]
-            fn py_msg(
-                &mut self,
-                py: pyo3::Python<'_>,
-                msg: &pyo3::PyAny,
-            ) -> pyo3::PyResult<pyo3::PyObject> {
-                let msg = crate::pybridge::py_to_value(msg)?;
-                let result = crate::protocol::AudioElement::msg_value(self, &msg);
-                crate::pybridge::check()?;
-                let result = result.map_err(crate::pybridge::value_err)?;
-                crate::pybridge::value_to_py(py, &result)
+            fn msg(&mut self, py: Python<'_>, msg: &PyAny) -> PyResult<PyObject> {
+                let msg = $crate::bridge::py_to_value(msg)?;
+                let result = AudioElement::msg_value(self.inner_mut(), &msg);
+                self.check()?;
+                let result = result.map_err($crate::bridge::value_err)?;
+                $crate::bridge::value_to_py(py, &result)
             }
         }
     };
 }
-pub(crate) use py_node_methods;
+pub(crate) use node_methods;
 
-/// [`py_node_methods`] plus the scale accessors of the element protocol.
-macro_rules! py_element_methods {
+/// [`node_methods`] plus the scale accessors of the element protocol.
+macro_rules! element_methods {
     ($t:ident) => {
-        crate::pybridge::py_node_methods!($t);
+        $crate::bridge::node_methods!($t);
 
-        #[pyo3::pymethods]
+        #[pymethods]
         impl $t {
-            #[pyo3(name = "get_scale")]
-            fn py_get_scale(&self) -> f64 {
-                crate::protocol::AudioElement::get_scale(self)
+            fn get_scale(&self) -> f64 {
+                AudioElement::get_scale(self.inner())
             }
 
-            #[getter(_scale)]
-            fn py_scale_attr(&self) -> f64 {
-                crate::protocol::AudioElement::get_scale(self)
+            #[getter]
+            fn _scale(&self) -> f64 {
+                AudioElement::get_scale(self.inner())
             }
 
-            #[pyo3(name = "set_scale")]
-            fn py_set_scale(&mut self, scale: f64) {
-                crate::protocol::AudioElement::set_scale(self, scale)
+            fn set_scale(&mut self, scale: f64) {
+                AudioElement::set_scale(self.inner_mut(), scale)
             }
         }
     };
 }
-pub(crate) use py_element_methods;
+pub(crate) use element_methods;

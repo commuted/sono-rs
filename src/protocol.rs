@@ -5,8 +5,8 @@
 
 use crate::declick;
 use crate::value;
-use pyo3::prelude::*;
 use serde_json::Value;
+use std::any::Any;
 use std::collections::HashMap;
 
 /// Core trait for all audio elements in the signal graph.
@@ -113,9 +113,12 @@ pub trait AudioElement: Send {
         declick::find_sample_rate(&self.dump_value())
     }
 
-    /// The Python object behind this element, if it came from Python.
+    /// This element as `Any`, for elements that can be recognized again.
+    ///
+    /// Language bindings implement it for their wrappers, to get back to the
+    /// object in the other language.
     #[doc(hidden)]
-    fn py_object(&self, _py: Python<'_>) -> Option<PyObject> {
+    fn as_any(&self) -> Option<&dyn Any> {
         None
     }
 }

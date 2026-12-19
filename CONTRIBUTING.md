@@ -11,7 +11,7 @@ This project adheres to a Code of Conduct that all contributors are expected to 
 ### Prerequisites
 
 - Rust 1.70 or later
-- Python 3.10 to 3.12
+- Python 3.10 to 3.12, only for the Python package
 - Git
 
 ### Setting Up Development Environment
@@ -53,8 +53,7 @@ cargo test test_name
 cargo test -- --nocapture
 ```
 
-This includes the Rust code in `GUIDE.md`. Do not use `--all-features`: the feature
-`extension-module` is only for building the Python package, and tests do not link with it.
+This includes the Rust code in `GUIDE.md`. Add `--all-features` to include realtime audio.
 
 **Python tests**, after `maturin develop --release`:
 ```bash
@@ -197,6 +196,15 @@ docs(readme): update installation instructions
 
 ## Architecture Guidelines
 
+### Two Crates
+
+- `sonor`, in `src/`, makes all the sound. It knows nothing about Python, which CI checks.
+- `sonor-python` wraps its types in Python classes. They must behave like those of sono.
+
+Another language binding would be a third crate. `sonor::binding` has what they need, and the `Host`
+trait in `src/sequencer.rs` lets events, channels and sequencers refer to objects of the other
+language.
+
 ### Adding New Audio Elements
 
 When adding new audio element types:
@@ -210,9 +218,9 @@ When adding new audio element types:
    - `msg()` - Message bus interface
    - `dump()` - Serialization
 
-2. **Add Python bindings:**
-   - Use `#[pyclass]` and `#[pymethods]` attributes
-   - Provide `*_rust()` methods for direct Rust API access
+2. **Add a Python class** in `sonor-python/src/elements.rs`:
+   - Wrap the type with `wrapper!` and add the common methods with `element_methods!`
+   - Add it to `for_each_element!` in `bridge.rs`, to `lib.rs` and to `python/sonor/__init__.py`
 
 3. **Write tests:**
    - Unit tests in `tests/test_*.rs`
