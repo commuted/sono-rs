@@ -6,11 +6,10 @@ authors = ["sono contributors"]
 license = "BSD-3-Clause"
 description = "High-performance audio synthesis library"
 repository = "https://github.com/commuted/sono-rs"
-homepage = "https://github.com/commuted/sono-rs"
 readme = "README.md"
 keywords = ["audio", "synthesis", "music", "dsp", "sound"]
 categories = ["multimedia::audio", "multimedia::encoding", "science"]
-rust-version = "1.70"
+rust-version = "1.85"
 
 [workspace]
 members = ["sonor-python"]

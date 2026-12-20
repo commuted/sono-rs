@@ -10,7 +10,7 @@ This project adheres to a Code of Conduct that all contributors are expected to 
 
 ### Prerequisites
 
-- Rust 1.70 or later
+- Rust 1.85 or later
 - Python 3.10 to 3.12, only for the Python package
 - Git
 
@@ -326,7 +326,6 @@ Include:
 ## Questions?
 
 - Open an issue for questions
-- Join discussions in GitHub Discussions
 - Check existing issues and PRs
 
 ## License

@@ -2,7 +2,7 @@
 name = "sonor-python"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.70"
+rust-version = "1.85"
 authors = ["sono contributors"]
 license = "BSD-3-Clause"
 description = "Python package of the sonor audio synthesis library"

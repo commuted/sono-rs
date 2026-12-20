@@ -123,10 +123,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             0.0,
             0.3, // Scale to 30% to avoid clipping
         )
-        .map_err(|e| {
-            Box::new(std::io::Error::new(std::io::ErrorKind::Other, e))
-                as Box<dyn std::error::Error>
-        })?;
+        .map_err(|e| Box::new(std::io::Error::other(e)) as Box<dyn std::error::Error>)?;
         osc.set_on_rust();
         oscillators.push(osc);
     }

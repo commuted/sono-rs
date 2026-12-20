@@ -1,7 +1,6 @@
 //! Test helper utilities for message-bus based testing
 //!
-//! This module provides utilities to test PyO3-wrapped elements without
-//! requiring Python runtime or GIL access.
+//! This module provides utilities to test elements through their messages.
 
 use std::collections::HashMap;
 

@@ -54,13 +54,12 @@ pub(crate) fn resample(samples: &[f64], from: usize, to: usize) -> Vec<f64> {
     }
     let taps = lowpass(up, down);
     let half = taps.len() / 2;
-    let div_ceil = |a: usize, b: usize| (a + b - 1) / b;
-    (0..div_ceil(samples.len() * up, down))
+    (0..(samples.len() * up).div_ceil(down))
         .map(|k| {
             // Output k is centered on input k * down / up. Input i is weighted
             // by the tap half + k * down - i * up.
             let center = half + k * down;
-            let first = div_ceil(center.saturating_sub(taps.len() - 1), up);
+            let first = center.saturating_sub(taps.len() - 1).div_ceil(up);
             let last = (center / up).min(samples.len() - 1);
             (first..=last)
                 .map(|i| samples[i] * taps[center - i * up])

@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/commuted/sono-rs/workflows/CI/badge.svg)](https://github.com/commuted/sono-rs/actions)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
-[![Rust Version](https://img.shields.io/badge/rust-1.70%2B-orange.svg)](https://www.rust-lang.org)
+[![Rust Version](https://img.shields.io/badge/rust-1.85%2B-orange.svg)](https://www.rust-lang.org)
 
 High-performance audio synthesis library in Rust, with an optional Python package. Both are called
 `sonor`. Rust programs do not need Python.
@@ -57,7 +57,7 @@ sonor = { path = "../sono-rs" }
 
 ```bash
 pip install maturin
-maturin develop --release
+maturin develop --release     # inside a virtual environment
 ```
 
 ## Quick Start
@@ -157,7 +157,7 @@ From Python, most of the time goes into calling `sample()` once per sample.
 
 ### Prerequisites
 
-- Rust 1.70 or later
+- Rust 1.85 or later
 - Python 3.10 to 3.12, only for the Python package
 - ALSA development libraries (Linux, for real-time audio)
 
@@ -206,8 +206,8 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for gu
 ### Quick Contribution Checklist
 
 - [ ] Code follows Rust style guidelines (`cargo fmt`)
-- [ ] All tests pass (`cargo test --features realtime-audio`)
-- [ ] Clippy is happy (`cargo clippy -- -D warnings`)
+- [ ] All tests pass (`cargo test --all-features`)
+- [ ] Clippy is happy (`cargo clippy --workspace --all-targets --all-features -- -D warnings`)
 - [ ] Documentation is updated
 - [ ] Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)
 
@@ -244,6 +244,6 @@ If you use sonor in academic work, please cite:
 
 **Status**: Alpha - API may change
 
-**Minimum Supported Rust Version**: 1.70
+**Minimum Supported Rust Version**: 1.85
 
 **Python Version**: 3.10 to 3.12
